@@ -1,15 +1,13 @@
 const express = require('express');
 const router = express.Router();
 const ATSSettings = require('../models/ATSSettings');
-
-// In production, add a middleware here like `isAdmin` 
-// router.use(isAdmin);
+const { auth, authorize } = require('../middleware/auth');
 
 /**
  * GET /admin/ats-settings
  * Retrieve the current ATS settings for the admin panel
  */
-router.get('/ats-settings', async (req, res) => {
+router.get('/ats-settings', auth, authorize('admin'), async (req, res) => {
   try {
     let settings = await ATSSettings.findOne({});
     
@@ -29,7 +27,7 @@ router.get('/ats-settings', async (req, res) => {
  * POST /admin/ats-settings
  * Update ATS config data
  */
-router.post('/ats-settings', async (req, res) => {
+router.post('/ats-settings', auth, authorize('admin'), async (req, res) => {
   try {
     const { weights, customKeywords, roleBasedSkills, thresholdScore } = req.body;
     
