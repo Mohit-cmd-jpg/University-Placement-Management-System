@@ -199,7 +199,7 @@ This platform implements sophisticated multi-user concurrency mechanisms to ensu
 - **Zero Downtime**: All changes are fully backward compatible
 - **Environment Variables**: No new requirements (zero configuration overhead)
 
-See [MULTI_USER_IMPLEMENTATION.md](./MULTI_USER_IMPLEMENTATION.md) and [CONCURRENCY_ANALYSIS.md](./CONCURRENCY_ANALYSIS.md) for complete technical documentation.
+See [MULTI_USER_IMPLEMENTATION.md](./docs/reports/MULTI_USER_IMPLEMENTATION.md) and [CONCURRENCY_ANALYSIS.md](./docs/reports/CONCURRENCY_ANALYSIS.md) for complete technical documentation.
 
 ---
 
