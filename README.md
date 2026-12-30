@@ -1,4 +1,4 @@
-# 🎓 University Placement & Preparation Portal
+# 🎓 AI-powered University Placement Intelligence and Career Readiness Platform
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](http://makeapullrequest.com)
@@ -20,7 +20,7 @@
 
 **Problem**: Universities struggle with decentralized placement management using spreadsheets and manual processes, while students lack structured preparation resources.
 
-**Solution**: **PlacePrep** centralizes the university placement process into a unified, digital-first workspace with:
+**Solution**: The **AI-powered University Placement Intelligence and Career Readiness Platform** centralizes the university placement process into a unified, digital-first workspace with:
 - Real-time tracking for all stakeholders
 - AI-powered candidate preparation and matching
 - Streamlined recruiter-to-student workflows
@@ -545,7 +545,7 @@ For enterprises deploying to production:
 
 ---
 
-*University Placement Portal - Empowering Students, Connecting Opportunities, Building Futures* 🚀
+*AI-powered University Placement Intelligence and Career Readiness Platform - Empowering Students, Connecting Opportunities, Building Futures* 🚀
 
 **Last Updated**: March 22, 2026 | **Security Hardening**: Complete ✅ | **Production Ready**: Yes ✅
 
