@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
 import Layout from '../../components/Layout';
+import Modal from '../../components/shared/Modal';
+import PageLoader from '../../components/shared/PageLoader';
 import AdminSectionOTPModal from '../../components/AdminSectionOTPModal';
 import { adminAPI, studentAPI, recruiterAPI } from '../../services/api';
 import toast from 'react-hot-toast';
@@ -12,7 +14,7 @@ const AdminManagement = () => {
     const [searchResults, setSearchResults] = useState([]);
     const [searching, setSearching] = useState(false);
     const [selectedUser, setSelectedUser] = useState(null);
-    const [promoting, setProfessional] = useState(false);
+    const [promoting, setPromoting] = useState(false);
     
     // OTP State
     const [otpModalOpen, setOtpModalOpen] = useState(false);
@@ -117,7 +119,7 @@ const AdminManagement = () => {
         }
 
         try {
-            setProfessional(true);
+            setPromoting(true);
             await adminAPI.promoteToAdmin(selectedUser._id);
             toast.success(`${selectedUser.name} has been promoted to admin`);
             
@@ -139,7 +141,7 @@ const AdminManagement = () => {
             }
             console.error(error);
         } finally {
-            setProfessional(false);
+            setPromoting(false);
         }
     };
 
@@ -167,223 +169,100 @@ const AdminManagement = () => {
     const handleOTPVerified = async () => {
         setOtpModalOpen(false);
         setHasAccess(true);
-        toast.success('Verified! You can now access admin management.');
+        toast.success('Verified');
         await checkAdminSectionAccess();
     };
 
-    if (checkingAccess) {
-        return (
-            <Layout title="Admin Management">
-                <div className="loading"><div className="spinner"></div></div>
-            </Layout>
-        );
-    }
+    if (checkingAccess || (hasAccess && loading)) return <PageLoader title="Admins" />;
 
     if (!hasAccess) {
         return (
-            <Layout title="Admin Management">
+            <Layout title="Admins">
                 <AdminSectionOTPModal isOpen={otpModalOpen} onVerified={handleOTPVerified} />
-                <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
-                    <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>🔐</div>
-                    <h2>Access Restricted</h2>
-                    <p>You need to verify your identity to access the admin management section.</p>
-                </div>
+                {!otpModalOpen && (
+                    <div className="empty-state">
+                        <h3>Could not check your access</h3>
+                        <button type="button" className="btn mt-2" onClick={checkAdminSectionAccess}>Try again</button>
+                    </div>
+                )}
             </Layout>
         );
     }
 
-    if (loading) return <Layout title="Admin Management"><div className="loading"><div className="spinner"></div></div></Layout>;
+    const closeAdd = () => {
+        setShowAddModal(false);
+        setSearchQuery('');
+        setSearchResults([]);
+        setSelectedUser(null);
+    };
 
     return (
-        <Layout title="Admin Management">
-            <AdminSectionOTPModal isOpen={otpModalOpen} onVerified={handleOTPVerified} />
-            <div className="fade-in" style={{ maxWidth: '1000px', margin: '0 auto' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem', gap: '1rem', flexWrap: 'wrap' }}>
+        <Layout title="Admins">
+            <div className="fade-in">
+                <div className="toolbar">
                     <div>
-                        <h2 style={{ margin: '0 0 0.25rem 0' }}>Admin Management</h2>
-                        <p style={{ color: 'var(--text-muted)', margin: 0, fontSize: '0.95rem' }}>Manage administrators who have full access to the portal</p>
-                        {accessExpiresAt && (
-                            <p style={{ color: 'var(--warning)', margin: '0.5rem 0 0 0', fontSize: '0.85rem' }}>
-                                ⏱️ Access expires at {accessExpiresAt.toLocaleTimeString()}
-                            </p>
-                        )}
+                        <p className="muted">Admins can see and change everything here.{accessExpiresAt && ` Your access ends at ${accessExpiresAt.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}.`}</p>
                     </div>
-                    <button onClick={() => setShowAddModal(true)} className="btn btn-primary" style={{ padding: '0.5rem 1.25rem' }}>
-                        + Add Admin
-                    </button>
+                    <button type="button" onClick={() => setShowAddModal(true)} className="btn btn-primary">Add admin</button>
                 </div>
 
-                {/* Admins List */}
-                <div className="card" style={{ marginBottom: '1rem' }}>
-                    <h3 style={{ marginBottom: '1.5rem' }}>Current Admins ({admins.length})</h3>
-                    
-                    {admins.length === 0 ? (
-                        <div style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)' }}>
-                            <p>No admins found</p>
-                        </div>
-                    ) : (
-                        <div style={{ overflowX: 'auto' }}>
-                            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                                <thead>
-                                    <tr style={{ borderBottom: '2px solid var(--border)' }}>
-                                        <th style={{ padding: '1rem', textAlign: 'left' }}>Name</th>
-                                        <th style={{ padding: '1rem', textAlign: 'left' }}>Email</th>
-                                        <th style={{ padding: '1rem', textAlign: 'left' }}>Added</th>
-                                        <th style={{ padding: '1rem', textAlign: 'center' }}>Actions</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {admins.map((admin) => (
-                                        <tr key={admin._id} style={{ borderBottom: '1px solid var(--border)' }}>
-                                            <td style={{ padding: '1rem' }}><strong>{admin.name}</strong></td>
-                                            <td style={{ padding: '1rem' }}>{admin.email}</td>
-                                            <td style={{ padding: '1rem', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-                                                {new Date(admin.createdAt).toLocaleDateString()}
-                                            </td>
-                                            <td style={{ padding: '1rem', textAlign: 'center' }}>
-                                                {admins.length > 1 && (
-                                                    <button
-                                                        onClick={() => handleRemoveAdmin(admin._id, admin.name)}
-                                                        className="btn btn-danger btn-sm"
-                                                        style={{ padding: '0.25rem 0.75rem', fontSize: '0.85rem' }}
-                                                    >
-                                                        Remove
-                                                    </button>
-                                                )}
-                                                {admins.length === 1 && (
-                                                    <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Cannot remove last admin</span>
-                                                )}
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    )}
-                </div>
-
-                {/* Add Admin Modal */}
-                {showAddModal && (
-                    <div style={{
-                        position: 'fixed',
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        backgroundColor: 'rgba(0, 0, 0, 0.5)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        zIndex: 1000
-                    }}>
-                        <div className="card" style={{ width: '90%', maxWidth: '500px' }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-                                <h3 style={{ margin: 0 }}>Add New Admin</h3>
-                                <button
-                                    onClick={() => {
-                                        setShowAddModal(false);
-                                        setSearchQuery('');
-                                        setSearchResults([]);
-                                        setSelectedUser(null);
-                                    }}
-                                    style={{ fontSize: '1.5rem', background: 'none', border: 'none', cursor: 'pointer' }}
-                                >
-                                    ✕
-                                </button>
-                            </div>
-
-                            <div style={{ marginBottom: '1.5rem' }}>
-                                <label style={{ display: 'block', marginBottom: '0.5rem', fontWeight: 'bold' }}>Search User</label>
-                                <input
-                                    type="text"
-                                    value={searchQuery}
-                                    onChange={(e) => handleSearch(e.target.value)}
-                                    placeholder="Search by name or email..."
-                                    style={{
-                                        width: '100%',
-                                        padding: '0.75rem',
-                                        borderRadius: '8px',
-                                        border: '1px solid var(--border-color)',
-                                        fontSize: '1rem',
-                                        boxSizing: 'border-box'
-                                    }}
-                                />
-                            </div>
-
-                            {searching && <p style={{ textAlign: 'center', color: 'var(--text-muted)' }}>Searching...</p>}
-
-                            {searchResults.length > 0 && (
-                                <div style={{ marginBottom: '1.5rem', maxHeight: '300px', overflowY: 'auto' }}>
-                                    <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '0.75rem' }}>Select a user:</p>
-                                    {searchResults.map((user) => (
-                                        <div
-                                            key={user._id}
-                                            onClick={() => setSelectedUser(user)}
-                                            style={{
-                                                padding: '0.75rem',
-                                                borderRadius: '8px',
-                                                border: selectedUser?._id === user._id ? '2px solid var(--primary)' : '1px solid var(--border)',
-                                                backgroundColor: selectedUser?._id === user._id ? 'rgba(37, 99, 235, 0.1)' : 'transparent',
-                                                cursor: 'pointer',
-                                                marginBottom: '0.5rem',
-                                                transition: 'all 0.2s'
-                                            }}
-                                        >
-                                            <div style={{ fontWeight: 600 }}>{user.name}</div>
-                                            <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>{user.email}</div>
-                                            <div style={{ fontSize: '0.75rem', color: 'var(--primary)', marginTop: '0.25rem', textTransform: 'capitalize' }}>
-                                                {user.userType} {user.role === 'recruiter' ? `(${user.recruiterProfile?.companyName || 'N/A'})` : '(Student)'}
+                {admins.length === 0 ? <div className="empty-state"><h3>No admins found</h3></div> : (
+                    <div className="table-container">
+                        <table className="responsive-table">
+                            <thead><tr><th>Name</th><th>Email</th><th>Added</th><th><span className="sr-only">Actions</span></th></tr></thead>
+                            <tbody>
+                                {admins.map((admin) => (
+                                    <tr key={admin._id}>
+                                        <td data-label="Name"><strong>{admin.name}</strong></td>
+                                        <td data-label="Email">{admin.email}</td>
+                                        <td data-label="Added">{new Date(admin.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</td>
+                                        <td>
+                                            <div className="row-actions">
+                                                {admins.length > 1
+                                                    ? <button type="button" onClick={() => handleRemoveAdmin(admin._id, admin.name)} className="btn btn-sm btn-outline-danger">Remove</button>
+                                                    : <span className="muted">The last admin cannot be removed</span>}
                                             </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-
-                            {searchQuery.trim().length > 0 && searchResults.length === 0 && !searching && (
-                                <p style={{ textAlign: 'center', color: 'var(--text-muted)', marginBottom: '1.5rem' }}>No users found</p>
-                            )}
-
-                            {selectedUser && (
-                                <div style={{
-                                    padding: '1rem',
-                                    backgroundColor: 'rgba(37, 99, 235, 0.1)',
-                                    borderRadius: '8px',
-                                    marginBottom: '1.5rem',
-                                    border: '1px solid var(--primary)'
-                                }}>
-                                    <p style={{ margin: '0 0 0.5rem 0', fontSize: '0.85rem', color: 'var(--text-muted)' }}>Selected User:</p>
-                                    <div style={{ fontWeight: 600 }}>{selectedUser.name}</div>
-                                    <div style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>{selectedUser.email}</div>
-                                </div>
-                            )}
-
-                            <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end' }}>
-                                <button
-                                    onClick={() => {
-                                        setShowAddModal(false);
-                                        setSearchQuery('');
-                                        setSearchResults([]);
-                                        setSelectedUser(null);
-                                    }}
-                                    className="btn btn-secondary"
-                                    disabled={promoting}
-                                    style={{ padding: '0.5rem 1rem' }}
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    onClick={handlePromoteAdmin}
-                                    className="btn btn-primary"
-                                    disabled={!selectedUser || promoting}
-                                    style={{ padding: '0.5rem 1rem' }}
-                                >
-                                    {promoting ? 'Adding...' : 'Make Admin'}
-                                </button>
-                            </div>
-                        </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
                     </div>
                 )}
             </div>
+
+            {showAddModal && (
+                <Modal
+                    title="Add an admin"
+                    onClose={closeAdd}
+                    locked={promoting}
+                    actions={(
+                        <>
+                            <button type="button" onClick={closeAdd} className="btn" disabled={promoting}>Cancel</button>
+                            <button type="button" onClick={handlePromoteAdmin} className="btn btn-primary" disabled={!selectedUser || promoting}>
+                                {promoting ? 'Adding...' : selectedUser ? `Make ${selectedUser.name.split(' ')[0]} an admin` : 'Make admin'}
+                            </button>
+                        </>
+                    )}
+                >
+                    <div className="form-group">
+                        <label htmlFor="admin-search">Find a student or recruiter</label>
+                        <input id="admin-search" type="search" value={searchQuery} onChange={(e) => handleSearch(e.target.value)} placeholder="Name or email" />
+                    </div>
+                    {searching && searchResults.length === 0 && <p className="muted">Searching...</p>}
+                    {searchResults.length > 0 && (
+                        <div className="pick-list">
+                            {searchResults.map((user) => (
+                                <button key={user._id} type="button" className="pick" aria-pressed={selectedUser?._id === user._id} onClick={() => setSelectedUser(user)}>
+                                    <strong>{user.name}</strong>
+                                    <span className="muted">{user.email}, {user.userType}{user.recruiterProfile?.company ? ` at ${user.recruiterProfile.company}` : ''}</span>
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                    {searchQuery.trim().length > 1 && searchResults.length === 0 && !searching && <p className="muted">No one matches "{searchQuery}".</p>}
+                </Modal>
+            )}
         </Layout>
     );
 };

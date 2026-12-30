@@ -17,36 +17,12 @@ class ErrorBoundary extends Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div style={{
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          minHeight: '100vh',
-          backgroundColor: '#f8fafc',
-          color: '#0f172a',
-          padding: '2rem'
-        }}>
-          <h1>Something went wrong</h1>
-          <p style={{ marginTop: '1rem', color: '#64748b' }}>
-            {this.state.error?.message || 'An unexpected error occurred'}
-          </p>
-          <button
-            onClick={() => window.location.reload()}
-            style={{
-              marginTop: '2rem',
-              padding: '0.75rem 1.5rem',
-              backgroundColor: '#2563eb',
-              color: 'white',
-              border: 'none',
-              borderRadius: '8px',
-              cursor: 'pointer',
-              fontSize: '1rem'
-            }}
-          >
-            Reload Page
-          </button>
-        </div>
+        <main className="crash">
+          <h1>This page stopped working</h1>
+          <p>Reload it to carry on. If it happens again, send the placement office this message:</p>
+          <p className="given">{this.state.error?.message || 'Unknown error'}</p>
+          <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>Reload page</button>
+        </main>
       );
     }
 

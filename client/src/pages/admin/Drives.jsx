@@ -1,5 +1,8 @@
 import { useState, useEffect } from 'react';
+import { FiCalendar, FiMapPin } from 'react-icons/fi';
 import Layout from '../../components/Layout';
+import PageLoader from '../../components/shared/PageLoader';
+import StatusBadge from '../../components/shared/StatusBadge';
 import { adminAPI } from '../../services/api';
 import toast from 'react-hot-toast';
 
@@ -12,7 +15,7 @@ const AdminDrives = () => {
     useEffect(() => { loadDrives(); }, []);
 
     const loadDrives = async () => {
-        try { const res = await adminAPI.getDrives(); setDrives(res.data); } catch { } finally { setLoading(false); }
+        try { const res = await adminAPI.getDrives(); setDrives(res.data); } catch { toast.error('Could not load drives'); } finally { setLoading(false); }
     };
 
     const handleSubmit = async (e) => {
@@ -32,60 +35,66 @@ const AdminDrives = () => {
 
     const deleteDrive = async (id) => {
         if (!confirm('Delete this drive?')) return;
-        try { await adminAPI.deleteDrive(id); setDrives(drives.filter(d => d._id !== id)); toast.success('Deleted'); } catch { toast.error('Error'); }
+        try { await adminAPI.deleteDrive(id); setDrives(drives.filter(d => d._id !== id)); toast.success('Deleted'); } catch { toast.error('Could not delete the drive'); }
     };
 
-    const statusColors = { upcoming: 'badge-info', ongoing: 'badge-warning', completed: 'badge-success' };
+    const field = (name, label, props = {}) => (
+        <div className="form-group">
+            <label htmlFor={`d-${name}`}>{label}</label>
+            <input id={`d-${name}`} value={form[name]} onChange={(e) => setForm({ ...form, [name]: e.target.value })} {...props} />
+        </div>
+    );
 
-    if (loading) return <Layout title="Placement Drives"><div className="loading"><div className="spinner"></div></div></Layout>;
+    if (loading) return <PageLoader title="Placement drives" />;
 
     return (
-        <Layout title="Placement Drives">
+        <Layout title="Placement drives">
             <div className="fade-in">
-                <div className="flex items-center justify-between mb-2">
-                    <p style={{ color: 'var(--text-muted)' }}>{drives.length} drives</p>
-                    <button className="btn btn-primary" onClick={() => setShowForm(!showForm)}>{showForm ? 'Cancel' : '+ New Drive'}</button>
+                <div className="toolbar">
+                    <p className="muted">{drives.length} {drives.length === 1 ? 'drive' : 'drives'}</p>
+                    <button type="button" className={`btn ${showForm ? '' : 'btn-primary'}`} onClick={() => setShowForm(!showForm)}>{showForm ? 'Cancel' : 'New drive'}</button>
                 </div>
 
                 {showForm && (
-                    <div className="card mb-2">
-                        <h3 style={{ marginBottom: '1rem' }}>Create Placement Drive</h3>
-                        <form onSubmit={handleSubmit}>
-                            <div className="form-row">
-                                <div className="form-group"><label>Title *</label><input value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} required /></div>
-                                <div className="form-group"><label>Company *</label><input value={form.company} onChange={e => setForm({ ...form, company: e.target.value })} required /></div>
-                            </div>
-                            <div className="form-row">
-                                <div className="form-group"><label>Date *</label><input type="date" value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} required /></div>
-                                <div className="form-group"><label>Venue *</label><input value={form.venue} onChange={e => setForm({ ...form, venue: e.target.value })} required /></div>
-                            </div>
-                            <div className="form-group"><label>Description</label><textarea value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} rows="2" /></div>
-                            <div className="form-row">
-                                <div className="form-group"><label>Batch</label><input value={form.batch} onChange={e => setForm({ ...form, batch: e.target.value })} /></div>
-                                <div className="form-group"><label>Branches (comma sep.)</label><input value={form.branches} onChange={e => setForm({ ...form, branches: e.target.value })} /></div>
-                            </div>
-                            <button type="submit" className="btn btn-primary">Create Drive</button>
-                        </form>
-                    </div>
+                    <form className="card mb-4 fade-in narrow" onSubmit={handleSubmit}>
+                        <div className="form-row">
+                            {field('title', 'Title', { required: true })}
+                            {field('company', 'Company', { required: true })}
+                        </div>
+                        <div className="form-row">
+                            {field('date', 'Date', { type: 'date', required: true })}
+                            {field('venue', 'Venue', { required: true })}
+                        </div>
+                        <div className="form-group">
+                            <label htmlFor="d-description">Description (optional)</label>
+                            <textarea id="d-description" rows="2" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+                        </div>
+                        <div className="form-row">
+                            {field('batch', 'Batch (optional)')}
+                            {field('branches', 'Branches, separated by commas (optional)')}
+                        </div>
+                        <button type="submit" className="btn btn-primary">Create drive</button>
+                    </form>
                 )}
 
-                {drives.length === 0 ? (
-                    <div className="empty-state"><h3>No drives scheduled</h3></div>
-                ) : (
+                {drives.length === 0 ? <div className="empty-state"><h3>No drives scheduled</h3></div> : (
                     <div className="jobs-grid">
                         {drives.map((drive) => (
-                            <div key={drive._id} className="job-card">
-                                <h3>{drive.title}</h3>
+                            <article key={drive._id} className="job-card">
+                                <div className="flex justify-between items-start gap-1">
+                                    <h3>{drive.title}</h3>
+                                    <StatusBadge status={drive.status || 'upcoming'} />
+                                </div>
                                 <p className="company">{drive.company}</p>
                                 <div className="meta">
-                                    <span>📅 {new Date(drive.date).toLocaleDateString()}</span>
-                                    <span>📍 {drive.venue}</span>
+                                    <span><FiCalendar aria-hidden="true" /> {new Date(drive.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                                    <span><FiMapPin aria-hidden="true" /> {drive.venue}</span>
                                 </div>
-                                <span className={`badge ${statusColors[drive.status] || 'badge-info'}`}>{drive.status?.toUpperCase()}</span>
-                                <div className="actions" style={{ marginTop: '0.75rem' }}>
-                                    <button className="btn btn-danger btn-sm" onClick={() => deleteDrive(drive._id)}>Delete</button>
+                                {drive.description && <p className="job-foot">{drive.description}</p>}
+                                <div className="actions">
+                                    <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => deleteDrive(drive._id)}>Delete</button>
                                 </div>
-                            </div>
+                            </article>
                         ))}
                     </div>
                 )}

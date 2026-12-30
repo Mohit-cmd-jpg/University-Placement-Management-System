@@ -64,50 +64,68 @@ const PostJob = () => {
 
     const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 
+    const field = (name, label, props = {}) => (
+        <div className="form-group">
+            <label htmlFor={`j-${name}`}>{label}</label>
+            <input id={`j-${name}`} name={name} value={form[name]} onChange={handleChange} {...props} />
+        </div>
+    );
+    const area = (name, label, props = {}) => (
+        <div className="form-group">
+            <label htmlFor={`j-${name}`}>{label}</label>
+            <textarea id={`j-${name}`} name={name} value={form[name]} onChange={handleChange} rows="3" {...props} />
+        </div>
+    );
+
     return (
-        <Layout title="Post a Job">
-            <div className="fade-in">
-                <div className="card" style={{ maxWidth: '800px' }}>
-                    <h2 style={{ marginBottom: '1.5rem' }}>New Job Posting</h2>
-                    <form onSubmit={handleSubmit}>
-                        <div className="form-row">
-                            <div className="form-group"><label>Job Title *</label><input name="title" value={form.title} onChange={handleChange} required /></div>
-                            <div className="form-group"><label>Company *</label><input name="company" value={form.company} onChange={handleChange} required /></div>
+        <Layout title="Post a job">
+            <div className="fade-in narrow">
+                <p className="muted mb-3">The placement office reviews the job before students can see it.</p>
+                <form onSubmit={handleSubmit}>
+                    <div className="form-row">
+                        {field('title', 'Job title', { required: true })}
+                        {field('company', 'Company', { required: true })}
+                    </div>
+                    {area('description', 'Description', { required: true, rows: 5 })}
+                    <div className="form-row">
+                        {field('location', 'Location', { required: true })}
+                        <div className="form-group">
+                            <label htmlFor="j-type">Type</label>
+                            <select id="j-type" name="type" value={form.type} onChange={handleChange}>
+                                <option>Full-time</option><option>Part-time</option><option>Internship</option><option>Contract</option>
+                            </select>
                         </div>
-                        <div className="form-group"><label>Description *</label><textarea name="description" value={form.description} onChange={handleChange} rows="4" required /></div>
+                    </div>
+                    <div className="form-row form-row-3">
+                        {field('salary', 'Salary in ₹ (optional)', { placeholder: '12-18 LPA' })}
+                        {field('openings', 'Openings', { type: 'number', min: '1' })}
+                        {field('deadline', 'Apply by', { type: 'date', required: true })}
+                    </div>
+
+                    <section className="form-section">
+                        <h2>Who can apply</h2>
                         <div className="form-row">
-                            <div className="form-group"><label>Location *</label><input name="location" value={form.location} onChange={handleChange} required /></div>
-                            <div className="form-group"><label>Type</label>
-                                <select name="type" value={form.type} onChange={handleChange}>
-                                    <option>Full-time</option><option>Part-time</option><option>Internship</option><option>Contract</option>
-                                </select>
-                            </div>
+                            {field('minCGPA', 'Minimum CGPA', { type: 'number', step: '0.1', min: '0', max: '10' })}
+                            {field('batch', 'Batch', { placeholder: '2027' })}
                         </div>
-                        <div className="form-row">
-                            <div className="form-group"><label>Salary (₹)</label><input name="salary" value={form.salary} onChange={handleChange} placeholder="e.g., 12-18 LPA" /></div>
-                            <div className="form-group"><label>Openings</label><input name="openings" type="number" value={form.openings} onChange={handleChange} min="1" /></div>
+                        {field('branches', 'Branches, separated by commas', { placeholder: 'Computer Science, Information Technology' })}
+                        {field('skills', 'Skills, separated by commas', { placeholder: 'JavaScript, React' })}
+                    </section>
+
+                    <section className="form-section">
+                        <h2>More about the role (optional)</h2>
+                        {area('requirements', 'Requirements, one per line')}
+                        {area('responsibilities', 'Responsibilities, one per line')}
+                        {area('perks', 'Perks, one per line')}
+                        <div className="form-group">
+                            <label htmlFor="j-attachment">Attachment (PDF or DOCX)</label>
+                            <input id="j-attachment" type="file" accept=".pdf,.docx" onChange={handleAttachmentChange} />
+                            {attachmentName && <p className="form-hint">{attachmentName} will be sent with the job.</p>}
                         </div>
-                        <div className="form-row">
-                            <div className="form-group"><label>Deadline *</label><input name="deadline" type="date" value={form.deadline} onChange={handleChange} required /></div>
-                            <div className="form-group"><label>Batch</label><input name="batch" value={form.batch} onChange={handleChange} placeholder="e.g., 2025" /></div>
-                        </div>
-                        <div className="form-row">
-                            <div className="form-group"><label>Attachment (PDF or DOCX)</label>
-                                <input type="file" accept=".pdf,.docx" onChange={handleAttachmentChange} />
-                                {attachmentName && <p style={{ fontSize: '0.85rem', color: 'var(--success)', marginTop: '0.25rem' }}>✓ {attachmentName}</p>}
-                            </div>
-                        </div>
-                        <div className="form-row">
-                            <div className="form-group"><label>Min CGPA</label><input name="minCGPA" type="number" step="0.1" value={form.minCGPA} onChange={handleChange} /></div>
-                            <div className="form-group"><label>Eligible Branches (comma separated)</label><input name="branches" value={form.branches} onChange={handleChange} placeholder="Computer Science, IT" /></div>
-                        </div>
-                        <div className="form-group"><label>Required Skills (comma separated)</label><input name="skills" value={form.skills} onChange={handleChange} placeholder="JavaScript, React" /></div>
-                        <div className="form-group"><label>Requirements (one per line)</label><textarea name="requirements" value={form.requirements} onChange={handleChange} rows="3" /></div>
-                        <div className="form-group"><label>Responsibilities (one per line)</label><textarea name="responsibilities" value={form.responsibilities} onChange={handleChange} rows="3" /></div>
-                        <div className="form-group"><label>Perks (one per line)</label><textarea name="perks" value={form.perks} onChange={handleChange} rows="2" /></div>
-                        <button type="submit" className="btn btn-primary" disabled={loading}>{loading ? 'Posting...' : 'Post Job'}</button>
-                    </form>
-                </div>
+                    </section>
+
+                    <button type="submit" className="btn btn-primary btn-lg" disabled={loading}>{loading ? 'Posting...' : 'Post job'}</button>
+                </form>
             </div>
         </Layout>
     );

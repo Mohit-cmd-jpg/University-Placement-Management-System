@@ -1,32 +1,34 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Sidebar from './Sidebar';
 import Navbar from './Navbar';
-import { FiMenu } from 'react-icons/fi';
 
 const Layout = ({ title, children }) => {
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
-    const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
     const closeSidebar = () => setIsSidebarOpen(false);
+
+    useEffect(() => {
+        if (!isSidebarOpen) return undefined;
+        const onKeyDown = (e) => { if (e.key === 'Escape') closeSidebar(); };
+        document.addEventListener('keydown', onKeyDown);
+        return () => document.removeEventListener('keydown', onKeyDown);
+    }, [isSidebarOpen]);
 
     return (
         <div className="app-layout">
-            <button className="hamburger-btn" onClick={toggleSidebar}>
-                <FiMenu />
-            </button>
-
             <div
                 className={`sidebar-overlay ${isSidebarOpen ? 'active' : ''}`}
                 onClick={closeSidebar}
-            ></div>
+                aria-hidden="true"
+            />
 
             <Sidebar isOpen={isSidebarOpen} onClose={closeSidebar} />
 
-            <div className="main-content">
-                <Navbar title={title} />
-                <div style={{ marginTop: '64px', paddingTop: '0.5rem' }}>
+            <div className="main-column">
+                <Navbar title={title} onMenuClick={() => setIsSidebarOpen(true)} isMenuOpen={isSidebarOpen} />
+                <main className="main-content">
                     {children}
-                </div>
+                </main>
             </div>
         </div>
     );

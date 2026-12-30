@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import Layout from '../components/Layout';
+import PageLoader from '../components/shared/PageLoader';
 import { notificationAPI } from '../services/api';
 import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
@@ -20,10 +21,8 @@ const Notifications = () => {
             await notificationAPI.markAllRead();
             setNotifications(notifications.map(n => ({ ...n, isRead: true })));
             toast.success('All marked as read');
-        } catch { }
+        } catch { toast.error('Could not mark them as read'); }
     };
-
-    const typeIcons = { info: 'ℹ️', success: '✅', warning: '⚠️', application: '📋', announcement: '📢', admin_message: '💬' };
 
     const resolveNotificationRoute = (notification) => {
         if (notification?.link) return notification.link;
@@ -69,36 +68,31 @@ const Notifications = () => {
         navigate(resolveNotificationRoute(notification));
     };
 
-    if (loading) return <Layout title="Notifications"><div className="loading"><div className="spinner"></div></div></Layout>;
+    if (loading) return <PageLoader title="Notifications" />;
+
+    const unread = notifications.filter((n) => !n.isRead).length;
 
     return (
         <Layout title="Notifications">
-            <div className="fade-in">
-                <div className="flex items-center justify-between mb-2">
-                    <p style={{ color: 'var(--text-muted)' }}>{notifications.filter(n => !n.isRead).length} unread</p>
-                    <button className="btn btn-secondary btn-sm" onClick={markAllRead}>Mark All Read</button>
-                </div>
+            <div className="fade-in narrow">
                 {notifications.length === 0 ? (
-                    <div className="empty-state"><h3>No notifications</h3></div>
+                    <div className="empty-state"><h3>No notifications</h3><p>Updates about jobs, applications and announcements appear here.</p></div>
                 ) : (
-                    notifications.map((n) => (
-                        <button
-                            key={n._id}
-                            type="button"
-                            onClick={() => handleNotificationClick(n)}
-                            className="card"
-                            style={{ marginBottom: '0.75rem', borderLeft: !n.isRead ? '3px solid var(--primary)' : 'none', opacity: n.isRead ? 0.7 : 1, width: '100%', textAlign: 'left', cursor: 'pointer', borderTop: 'none', borderRight: 'none', borderBottom: 'none' }}
-                        >
-                            <div className="flex items-center gap-1">
-                                <span style={{ fontSize: '1.2rem' }}>{typeIcons[n.type] || 'ℹ️'}</span>
-                                <div>
-                                    <h4 style={{ fontSize: '0.9rem' }}>{n.title}</h4>
-                                    <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>{n.message}</p>
-                                    <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>{new Date(n.createdAt).toLocaleString()}</p>
-                                </div>
-                            </div>
-                        </button>
-                    ))
+                    <>
+                        <div className="section-head">
+                            <h2>{unread ? `${unread} unread` : 'All read'}</h2>
+                            {unread > 0 && <button type="button" className="btn-text" onClick={markAllRead}>Mark all as read</button>}
+                        </div>
+                        <div className="row-list">
+                            {notifications.map((n) => (
+                                <button key={n._id} type="button" className={`note ${n.isRead ? '' : 'unread'}`} onClick={() => handleNotificationClick(n)}>
+                                    <strong>{n.title}{!n.isRead && <span className="sr-only"> (unread)</span>}</strong>
+                                    <time dateTime={n.createdAt}>{new Date(n.createdAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</time>
+                                    <p>{n.message}</p>
+                                </button>
+                            ))}
+                        </div>
+                    </>
                 )}
             </div>
         </Layout>

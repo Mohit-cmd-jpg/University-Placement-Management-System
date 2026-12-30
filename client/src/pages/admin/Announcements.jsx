@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import Layout from '../../components/Layout';
+import PageLoader from '../../components/shared/PageLoader';
 import { adminAPI } from '../../services/api';
 import toast from 'react-hot-toast';
 
@@ -9,7 +10,7 @@ const AdminAnnouncements = () => {
     const [showForm, setShowForm] = useState(false);
     const [form, setForm] = useState({ title: '', content: '', priority: 'medium', targetAudience: 'all' });
 
-    useEffect(() => { adminAPI.getAnnouncements().then(res => setAnnouncements(res.data)).catch(() => { }).finally(() => setLoading(false)); }, []);
+    useEffect(() => { adminAPI.getAnnouncements().then(res => setAnnouncements(res.data)).catch(() => toast.error('Could not load announcements')).finally(() => setLoading(false)); }, []);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -19,62 +20,60 @@ const AdminAnnouncements = () => {
             toast.success('Announcement sent!');
             setShowForm(false);
             setForm({ title: '', content: '', priority: 'medium', targetAudience: 'all' });
-        } catch { toast.error('Error'); }
+        } catch { toast.error('Could not send the announcement'); }
     };
 
     const deleteAnn = async (id) => {
-        try { await adminAPI.deleteAnnouncement(id); setAnnouncements(announcements.filter(a => a._id !== id)); toast.success('Deleted'); } catch { }
+        try { await adminAPI.deleteAnnouncement(id); setAnnouncements(announcements.filter(a => a._id !== id)); toast.success('Deleted'); } catch { toast.error('Could not delete it'); }
     };
 
-    const priorityColors = { low: 'badge-info', medium: 'badge-warning', high: 'badge-danger' };
+    const priorityTone = { low: 'badge-secondary', medium: 'badge-primary', high: 'badge-danger' };
+    const audienceLabel = { all: 'everyone', students: 'students', recruiters: 'recruiters' };
 
-    if (loading) return <Layout title="Announcements"><div className="loading"><div className="spinner"></div></div></Layout>;
+    if (loading) return <PageLoader title="Announcements" />;
 
     return (
         <Layout title="Announcements">
-            <div className="fade-in">
-                <div className="flex items-center justify-between mb-2">
-                    <p style={{ color: 'var(--text-muted)' }}>{announcements.length} announcements</p>
-                    <button className="btn btn-primary" onClick={() => setShowForm(!showForm)}>{showForm ? 'Cancel' : '+ New Announcement'}</button>
+            <div className="fade-in narrow">
+                <div className="toolbar">
+                    <p className="muted">People get each announcement as a notification.</p>
+                    <button type="button" className={`btn ${showForm ? '' : 'btn-primary'}`} onClick={() => setShowForm(!showForm)}>{showForm ? 'Cancel' : 'New announcement'}</button>
                 </div>
 
                 {showForm && (
-                    <div className="card mb-2">
-                        <form onSubmit={handleSubmit}>
-                            <div className="form-group"><label>Title *</label><input value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} required /></div>
-                            <div className="form-group"><label>Content *</label><textarea value={form.content} onChange={e => setForm({ ...form, content: e.target.value })} rows="3" required /></div>
-                            <div className="form-row">
-                                <div className="form-group"><label>Priority</label>
-                                    <select value={form.priority} onChange={e => setForm({ ...form, priority: e.target.value })}>
-                                        <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
-                                    </select>
-                                </div>
-                                <div className="form-group"><label>Target Audience</label>
-                                    <select value={form.targetAudience} onChange={e => setForm({ ...form, targetAudience: e.target.value })}>
-                                        <option value="all">All</option><option value="students">Students</option><option value="recruiters">Recruiters</option>
-                                    </select>
-                                </div>
+                    <form className="card mb-4 fade-in" onSubmit={handleSubmit}>
+                        <div className="form-group"><label htmlFor="ann-title">Title</label><input id="ann-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required /></div>
+                        <div className="form-group"><label htmlFor="ann-content">Message</label><textarea id="ann-content" value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} rows="4" required /></div>
+                        <div className="form-row">
+                            <div className="form-group"><label htmlFor="ann-audience">Send to</label>
+                                <select id="ann-audience" value={form.targetAudience} onChange={(e) => setForm({ ...form, targetAudience: e.target.value })}>
+                                    <option value="all">Everyone</option><option value="students">Students</option><option value="recruiters">Recruiters</option>
+                                </select>
                             </div>
-                            <button type="submit" className="btn btn-primary">Send Announcement</button>
-                        </form>
-                    </div>
-                )}
-
-                {announcements.map((ann) => (
-                    <div key={ann._id} className="card" style={{ marginBottom: '1rem' }}>
-                        <div className="flex items-center justify-between">
-                            <h3 style={{ fontSize: '1rem' }}>{ann.title}</h3>
-                            <div className="flex gap-1 items-center">
-                                <span className={`badge ${priorityColors[ann.priority]}`}>{ann.priority?.toUpperCase()}</span>
-                                <button className="btn btn-danger btn-sm" onClick={() => deleteAnn(ann._id)}>Delete</button>
+                            <div className="form-group"><label htmlFor="ann-priority">Priority</label>
+                                <select id="ann-priority" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}>
+                                    <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
+                                </select>
                             </div>
                         </div>
-                        <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginTop: '0.5rem' }}>{ann.content}</p>
-                        <p style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginTop: '0.5rem' }}>
-                            Target: {ann.targetAudience} • {new Date(ann.createdAt).toLocaleDateString()}
-                        </p>
+                        <button type="submit" className="btn btn-primary">Send announcement</button>
+                    </form>
+                )}
+
+                {announcements.length === 0 ? <div className="empty-state"><h3>Nothing announced yet</h3><p>Announcements reach people as notifications.</p></div> : (
+                    <div className="row-list">
+                        {announcements.map((ann) => (
+                            <article key={ann._id} className="row post">
+                                <div>
+                                    <h2>{ann.title} {ann.priority && <span className={`badge ${priorityTone[ann.priority]}`}>{ann.priority.charAt(0).toUpperCase() + ann.priority.slice(1)}</span>}</h2>
+                                    <p className="pre-wrap">{ann.content}</p>
+                                    <span className="muted">Sent to {audienceLabel[ann.targetAudience] || ann.targetAudience} on {new Date(ann.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                                </div>
+                                <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => deleteAnn(ann._id)} aria-label={`Delete ${ann.title}`}>Delete</button>
+                            </article>
+                        ))}
                     </div>
-                ))}
+                )}
             </div>
         </Layout>
     );

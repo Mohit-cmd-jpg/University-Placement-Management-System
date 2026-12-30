@@ -1,9 +1,14 @@
 import { useState, useEffect } from 'react';
 import Layout from '../../components/Layout';
+import VoiceWave from '../../components/motion/VoiceWave';
+import JobDetails from '../../components/shared/JobDetails';
+import Modal from '../../components/shared/Modal';
+import PageLoader from '../../components/shared/PageLoader';
+import StatusBadge from '../../components/shared/StatusBadge';
 import { adminAPI, jobAPI } from '../../services/api';
 import toast from 'react-hot-toast';
 
-const statusColors = { pending: 'badge-warning', approved: 'badge-success', rejected: 'badge-danger' };
+const TABS = ['pending', 'approved', 'rejected', 'all'];
 
 const AdminJobs = () => {
     const [jobs, setJobs] = useState([]);
@@ -17,7 +22,7 @@ const AdminJobs = () => {
     useEffect(() => { loadJobs(); }, []);
 
     const loadJobs = async () => {
-        try { const res = await jobAPI.getAll(); setJobs(res.data); } catch { } finally { setLoading(false); }
+        try { const res = await jobAPI.getAll(); setJobs(res.data); } catch { toast.error('Could not load jobs'); } finally { setLoading(false); }
     };
 
     const updateStatus = async (id, status) => {
@@ -47,65 +52,51 @@ const AdminJobs = () => {
 
     const filtered = tab === 'all' ? jobs : jobs.filter(j => j.status === tab);
 
-    if (loading) return <Layout title="Job Approvals"><div className="loading"><div className="spinner"></div></div></Layout>;
+    if (loading) return <PageLoader title="Job approvals" />;
+
+    const decisions = (job, small = '') => (
+        <>
+            {job.status !== 'rejected' && <button type="button" className={`btn btn-outline-danger ${small}`} onClick={() => updateStatus(job._id, 'rejected')}>Reject</button>}
+            {job.status !== 'approved' && <button type="button" className={`btn btn-primary ${small}`} onClick={() => updateStatus(job._id, 'approved')}>Approve</button>}
+        </>
+    );
 
     return (
-        <Layout title="Job Approvals">
+        <Layout title="Job approvals">
             <div className="fade-in">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
-                    <div className="tabs" style={{
-                        display: 'flex',
-                        overflowX: 'auto',
-                        whiteSpace: 'nowrap',
-                        gap: '0.5rem'
-                    }}>
-                        {['pending', 'approved', 'rejected', 'all'].map(t => (
-                            <div key={t} className={`tab ${tab === t ? 'active' : ''}`} onClick={() => setTab(t)} style={{ flex: '1', textAlign: 'center', minWidth: '100px' }}>
-                                {t.charAt(0).toUpperCase() + t.slice(1)} {t !== 'all' && `(${jobs.filter(j => j.status === t).length})`}
-                            </div>
+                <div className="toolbar">
+                    <div className="tabs">
+                        {TABS.map((t) => (
+                            <button key={t} type="button" className={`tab ${tab === t ? 'active' : ''}`} aria-pressed={tab === t} onClick={() => setTab(t)}>
+                                {t.charAt(0).toUpperCase() + t.slice(1)} ({t === 'all' ? jobs.length : jobs.filter((j) => j.status === t).length})
+                            </button>
                         ))}
                     </div>
-                    <button className="btn btn-primary" onClick={() => setShowWhatsAppModal(true)} style={{ whiteSpace: 'nowrap' }}>
-                        Import from WhatsApp
-                    </button>
+                    <button type="button" className="btn btn-sm" onClick={() => setShowWhatsAppModal(true)}>Import from WhatsApp</button>
                 </div>
 
                 {filtered.length === 0 ? (
-                    <div className="empty-state"><h3>No {tab} jobs</h3></div>
+                    <div className="empty-state"><h3>{tab === 'pending' ? 'Nothing waiting for approval' : `No ${tab === 'all' ? '' : `${tab} `}jobs`}</h3></div>
                 ) : (
                     <div className="table-container">
                         <table className="responsive-table">
-                            <thead>
-                                <tr>
-                                    <th>Title</th>
-                                    <th>Company</th>
-                                    <th>Recruiter</th>
-                                    <th>Type</th>
-                                    <th>Status</th>
-                                    <th>Actions</th>
-                                </tr>
-                            </thead>
+                            <thead><tr><th>Job</th><th>Recruiter</th><th>Type</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
                             <tbody>
                                 {filtered.map((job) => (
                                     <tr key={job._id}>
-                                        <td data-label="Title" style={{ fontWeight: 600 }}>{job.title}</td>
-                                        <td data-label="Company">{job.company}</td>
-                                        <td data-label="Recruiter">{job.postedBy?.name || 'N/A'}</td>
-                                        <td data-label="Type">{job.type}</td>
-                                        <td data-label="Status">
-                                            <span className={`badge ${statusColors[job.status]}`}>
-                                                {job.status.toUpperCase()}
-                                            </span>
+                                        <td data-label="Job">
+                                            <div>
+                                                <button type="button" className="link-cell" onClick={() => setSelectedJob(job)}>{job.title}</button>
+                                                <div className="muted">{job.company}</div>
+                                            </div>
                                         </td>
-                                        <td data-label="Actions">
-                                            <div className="flex gap-1 justify-end-mobile">
-                                                <button className="btn btn-secondary btn-sm" onClick={() => setSelectedJob(job)}>Review</button>
-                                                {job.status === 'pending' && (
-                                                    <>
-                                                        <button className="btn btn-success btn-sm" onClick={() => updateStatus(job._id, 'approved')}>✓</button>
-                                                        <button className="btn btn-danger btn-sm" onClick={() => updateStatus(job._id, 'rejected')}>✖</button>
-                                                    </>
-                                                )}
+                                        <td data-label="Recruiter">{job.postedBy?.name || <span className="muted">Not given</span>}</td>
+                                        <td data-label="Type">{job.type}</td>
+                                        <td data-label="Status"><StatusBadge status={job.status} /></td>
+                                        <td>
+                                            <div className="row-actions">
+                                                <button type="button" className="btn btn-sm" onClick={() => setSelectedJob(job)}>Review</button>
+                                                {job.status === 'pending' && decisions(job, 'btn-sm')}
                                             </div>
                                         </td>
                                     </tr>
@@ -116,195 +107,33 @@ const AdminJobs = () => {
                 )}
             </div>
 
-            {/* Job Approval Modal (The 'Separated Box') */}
             {selectedJob && (
-                <div className="modal-overlay" onClick={() => setSelectedJob(null)}>
-                    <div className="modal" onClick={(e) => e.stopPropagation()}>
-                        <h2 style={{ marginBottom: '0.5rem' }}>Job Details</h2>
-                        <div style={{ marginBottom: '1.5rem', paddingBottom: '1rem', borderBottom: '1px solid var(--border)' }}>
-                            <h3 style={{ fontSize: '1.1rem', color: 'var(--primary)', marginBottom: '0.25rem' }}>{selectedJob.title}</h3>
-                            <p style={{ fontWeight: 600, fontSize: '0.95rem', marginBottom: '0.5rem' }}>{selectedJob.company}</p>
-                            <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Posted by: {selectedJob.postedBy?.name || 'N/A'}</p>
-                        </div>
-
-                        {/* Basic Info Grid */}
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1.5rem', paddingBottom: '1.5rem', borderBottom: '1px solid var(--border)' }}>
-                            <div>
-                                <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Type</label>
-                                <p style={{ fontSize: '0.9rem' }}>{selectedJob.type}</p>
-                            </div>
-                            <div>
-                                <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Location</label>
-                                <p style={{ fontSize: '0.9rem' }}>{selectedJob.location}</p>
-                            </div>
-                            <div>
-                                <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Salary</label>
-                                <p style={{ fontSize: '0.9rem' }}>{selectedJob.salary ? `₹ ${selectedJob.salary}` : 'Not disclosed'}</p>
-                            </div>
-                            <div>
-                                <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Openings</label>
-                                <p style={{ fontSize: '0.9rem' }}>{selectedJob.openings || 1}</p>
-                            </div>
-                            <div>
-                                <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Deadline</label>
-                                <p style={{ fontSize: '0.9rem' }}>{new Date(selectedJob.deadline).toLocaleDateString()}</p>
-                            </div>
-                            <div>
-                                <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Status</label>
-                                <p><span className={`badge ${statusColors[selectedJob.status]}`}>{selectedJob.status}</span></p>
-                            </div>
-                            <div>
-                                <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Batch</label>
-                                <p style={{ fontSize: '0.9rem' }}>{selectedJob.eligibility?.batch || 'N/A'}</p>
-                            </div>
-                            <div>
-                                <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Min CGPA</label>
-                                <p style={{ fontSize: '0.9rem' }}>{selectedJob.eligibility?.minCGPA || 0}</p>
-                            </div>
-                        </div>
-
-                        {/* Eligible Branches and Skills */}
-                        {(selectedJob.eligibility?.branches?.length > 0 || selectedJob.eligibility?.skills?.length > 0) && (
-                            <div style={{ marginBottom: '1.5rem', paddingBottom: '1.5rem', borderBottom: '1px solid var(--border)' }}>
-                                {selectedJob.eligibility?.branches?.length > 0 && (
-                                    <div style={{ marginBottom: '1rem' }}>
-                                        <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '0.5rem', display: 'block' }}>Eligible Branches</label>
-                                        <p style={{ fontSize: '0.9rem' }}>{selectedJob.eligibility.branches.join(', ')}</p>
-                                    </div>
-                                )}
-                                {selectedJob.eligibility?.skills?.length > 0 && (
-                                    <div>
-                                        <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '0.5rem', display: 'block' }}>Required Skills</label>
-                                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-                                            {selectedJob.eligibility.skills.map((skill, i) => (
-                                                <span key={i} className="badge badge-primary" style={{ fontSize: '0.8rem' }}>{skill}</span>
-                                            ))}
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-                        )}
-
-                        {/* Description */}
-                        <div style={{ marginBottom: '1.5rem', paddingBottom: '1.5rem', borderBottom: '1px solid var(--border)' }}>
-                            <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Description</label>
-                            <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginTop: '0.25rem', whiteSpace: 'pre-wrap', wordWrap: 'break-word', overflowWrap: 'break-word', lineHeight: 1.6 }}>{selectedJob.description}</p>
-                        </div>
-
-                        {/* Requirements */}
-                        {selectedJob.requirements?.length > 0 && (
-                            <div style={{ marginBottom: '1.5rem', paddingBottom: '1.5rem', borderBottom: '1px solid var(--border)' }}>
-                                <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '0.5rem', display: 'block' }}>Requirements</label>
-                                <ul style={{ paddingLeft: '1.5rem', color: 'var(--text-secondary)', fontSize: '0.9rem', lineHeight: 1.8 }}>
-                                    {selectedJob.requirements.map((r, i) => <li key={i}>{r}</li>)}
-                                </ul>
-                            </div>
-                        )}
-
-                        {/* Responsibilities */}
-                        {selectedJob.responsibilities?.length > 0 && (
-                            <div style={{ marginBottom: '1.5rem', paddingBottom: '1.5rem', borderBottom: '1px solid var(--border)' }}>
-                                <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '0.5rem', display: 'block' }}>Responsibilities</label>
-                                <ul style={{ paddingLeft: '1.5rem', color: 'var(--text-secondary)', fontSize: '0.9rem', lineHeight: 1.8 }}>
-                                    {selectedJob.responsibilities.map((r, i) => <li key={i}>{r}</li>)}
-                                </ul>
-                            </div>
-                        )}
-
-                        {/* Perks */}
-                        {selectedJob.perks?.length > 0 && (
-                            <div style={{ marginBottom: '1.5rem', paddingBottom: '1.5rem', borderBottom: '1px solid var(--border)' }}>
-                                <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '0.5rem', display: 'block' }}>Perks</label>
-                                <ul style={{ paddingLeft: '1.5rem', color: 'var(--text-secondary)', fontSize: '0.9rem', lineHeight: 1.8 }}>
-                                    {selectedJob.perks.map((p, i) => <li key={i}>{p}</li>)}
-                                </ul>
-                            </div>
-                        )}
-
-                        {/* Attachment */}
-                        {selectedJob.attachmentFile && (
-                            <div style={{ marginBottom: '1.5rem', padding: '0.75rem', backgroundColor: '#f0f9ff', borderRadius: '8px', border: '1px solid #0ea5e9' }}>
-                                <p style={{ margin: '0 0 0.5rem 0', fontSize: '0.85rem', fontWeight: 600, color: '#0369a1' }}>📎 Job Attachment</p>
-                                <button
-                                    className="btn btn-secondary btn-sm"
-                                    onClick={async () => {
-                                        try {
-                                            const response = await jobAPI.getAttachment(selectedJob._id);
-                                            const blob = response.data;
-                                            
-                                            if (!blob || blob.size === 0) {
-                                                toast.error('Downloaded file is empty');
-                                                return;
-                                            }
-                                            
-                                            const url = URL.createObjectURL(blob);
-                                            const link = document.createElement('a');
-                                            link.href = url;
-                                            link.download = selectedJob.attachmentFileName || 'attachment';
-                                            document.body.appendChild(link);
-                                            link.click();
-                                            document.body.removeChild(link);
-                                            URL.revokeObjectURL(url);
-                                            toast.success('Attachment downloaded successfully');
-                                        } catch (err) {
-                                            console.error('Attachment download error:', err);
-                                            let errorMsg = 'Failed to download attachment';
-                                            
-                                            if (err.response?.status === 404) {
-                                                errorMsg = 'Attachment not found';
-                                            } else if (err.response?.data?.error) {
-                                                errorMsg = err.response.data.error;
-                                            } else if (err.message) {
-                                                errorMsg = err.message;
-                                            }
-                                            
-                                            toast.error(errorMsg);
-                                        }
-                                    }}
-                                >
-                                    ⬇ {selectedJob.attachmentFileName}
-                                </button>
-                            </div>
-                        )}
-
-                        <div className="modal-actions" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-                            {selectedJob.status === 'pending' && (
-                                <>
-                                    <button className="btn btn-success flex-1" onClick={() => updateStatus(selectedJob._id, 'approved')}>Approve Job</button>
-                                    <button className="btn btn-danger flex-1" onClick={() => updateStatus(selectedJob._id, 'rejected')}>Reject Job</button>
-                                </>
-                            )}
-                            <button className="btn btn-secondary w-full" style={{ width: selectedJob.status !== 'pending' ? '100%' : 'auto' }} onClick={() => setSelectedJob(null)}>Close</button>
-                        </div>
-                    </div>
-                </div>
+                <Modal
+                    title={selectedJob.title}
+                    subtitle={<>{selectedJob.company} <StatusBadge status={selectedJob.status} /></>}
+                    onClose={() => setSelectedJob(null)}
+                    actions={selectedJob.status === 'pending' ? decisions(selectedJob) : null}
+                >
+                    <JobDetails job={selectedJob} extraFacts={[['Posted by', selectedJob.postedBy?.name]]} />
+                </Modal>
             )}
 
-            {/* WhatsApp Import Modal */}
             {showWhatsAppModal && (
-                <div className="modal-overlay" onClick={() => !importing && setShowWhatsAppModal(false)}>
-                    <div className="modal" onClick={(e) => e.stopPropagation()}>
-                        <h2 style={{ marginBottom: '1rem' }}>Import from WhatsApp</h2>
-                        <div className="form-group" style={{ marginBottom: '1.5rem' }}>
-                            <label style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Raw WhatsApp Message</label>
-                            <textarea 
-                                className="input" 
-                                rows="10" 
-                                value={whatsappText} 
-                                onChange={(e) => setWhatsappText(e.target.value)}
-                                placeholder="Paste the WhatsApp job description here..."
-                                disabled={importing}
-                                style={{ marginTop: '0.5rem', width: '100%', resize: 'vertical' }}
-                            ></textarea>
-                        </div>
-                        <div className="flex gap-1" style={{ justifyContent: 'flex-end' }}>
-                            <button className="btn btn-secondary" onClick={() => setShowWhatsAppModal(false)} disabled={importing}>Cancel</button>
-                            <button className="btn btn-primary" onClick={handleImportWhatsApp} disabled={importing}>
-                                {importing ? 'Importing...' : 'Import Job'}
-                            </button>
-                        </div>
-                    </div>
-                </div>
+                <Modal
+                    title="Import from WhatsApp"
+                    subtitle="Paste the message as it was sent. The job title, company and dates are picked out for you."
+                    onClose={() => setShowWhatsAppModal(false)}
+                    locked={importing}
+                    actions={(
+                        <>
+                            <button type="button" className="btn" onClick={() => setShowWhatsAppModal(false)} disabled={importing}>Cancel</button>
+                            <button type="button" className="btn btn-primary" onClick={handleImportWhatsApp} disabled={importing}>{importing ? 'Importing...' : 'Import job'}</button>
+                        </>
+                    )}
+                >
+                    <textarea aria-label="WhatsApp message" rows="10" value={whatsappText} onChange={(e) => setWhatsappText(e.target.value)} disabled={importing} />
+                    {importing && <div className="mt-2"><VoiceWave mode="thinking" size="sm" /></div>}
+                </Modal>
             )}
         </Layout>
     );

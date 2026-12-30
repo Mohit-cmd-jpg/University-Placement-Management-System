@@ -2,9 +2,9 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { notificationAPI } from '../services/api';
-import { FiBell } from 'react-icons/fi';
+import { FiBell, FiMenu } from 'react-icons/fi';
 
-const Navbar = ({ title }) => {
+const Navbar = ({ title, onMenuClick, isMenuOpen }) => {
     const { user } = useAuth();
     const navigate = useNavigate();
     const [notifications, setNotifications] = useState([]);
@@ -13,6 +13,12 @@ const Navbar = ({ title }) => {
     const dropdownRef = useRef(null);
 
     useEffect(() => {
+        const fetchUnreadCount = async () => {
+            try {
+                const res = await notificationAPI.getUnreadCount();
+                setUnreadCount(res.data.count);
+            } catch { /* keep the last count and try again in 30 seconds */ }
+        };
         fetchUnreadCount();
         const interval = setInterval(fetchUnreadCount, 30000);
         return () => clearInterval(interval);
@@ -28,20 +34,13 @@ const Navbar = ({ title }) => {
         return () => document.removeEventListener('mousedown', handleClick);
     }, []);
 
-    const fetchUnreadCount = async () => {
-        try {
-            const res = await notificationAPI.getUnreadCount();
-            setUnreadCount(res.data.count);
-        } catch { }
-    };
-
     const handleBellClick = async () => {
         setShowDropdown(!showDropdown);
         if (!showDropdown) {
             try {
                 const res = await notificationAPI.getAll();
                 setNotifications(res.data.slice(0, 10));
-            } catch { }
+            } catch (error) { console.error('Could not load notifications:', error); }
         }
     };
 
@@ -50,7 +49,7 @@ const Navbar = ({ title }) => {
             await notificationAPI.markRead(id);
             setNotifications(notifications.map(n => n._id === id ? { ...n, isRead: true } : n));
             setUnreadCount(Math.max(0, unreadCount - 1));
-        } catch { }
+        } catch (error) { console.error('Could not mark the notification as read:', error); }
     };
 
     const resolveNotificationRoute = (notification) => {
@@ -107,39 +106,48 @@ const Navbar = ({ title }) => {
     };
 
     return (
-        <div className="navbar">
-            <h2>{title}</h2>
+        <header className="navbar">
+            <div className="navbar-title">
+                <button type="button" className="hamburger-btn" onClick={onMenuClick} aria-label="Open menu" aria-expanded={isMenuOpen}>
+                    <FiMenu />
+                </button>
+                <h1>{title}</h1>
+            </div>
             <div className="navbar-actions">
                 <div ref={dropdownRef} style={{ position: 'relative' }}>
-                    <button className="notification-btn" onClick={handleBellClick}>
+                    <button
+                        type="button"
+                        className="notification-btn"
+                        onClick={handleBellClick}
+                        aria-expanded={showDropdown}
+                        aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+                    >
                         <FiBell />
-                        {unreadCount > 0 && <span className="notification-badge">{unreadCount}</span>}
+                        {unreadCount > 0 && <span key={unreadCount} className="notification-badge">{unreadCount > 99 ? '99+' : unreadCount}</span>}
                     </button>
                     {showDropdown && (
                         <div className="notification-dropdown">
-                            <div style={{ padding: '0.75rem 1rem', borderBottom: '1px solid var(--border)', fontWeight: 600, fontSize: '0.9rem' }}>
-                                Notifications
-                            </div>
+                            <div className="notification-dropdown-title">Notifications</div>
                             {notifications.length === 0 ? (
-                                <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>No notifications</div>
+                                <p style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--text-muted)' }}>You have no notifications.</p>
                             ) : (
                                 notifications.map((n) => (
-                                    <div key={n._id} className={`notification-item ${!n.isRead ? 'unread' : ''}`} onClick={() => handleNotificationClick(n)}>
+                                    <button type="button" key={n._id} className={`notification-item ${!n.isRead ? 'unread' : ''}`} onClick={() => handleNotificationClick(n)}>
                                         <h4>{n.title}</h4>
                                         <p>{n.message}</p>
                                         <div className="time">{timeAgo(n.createdAt)}</div>
-                                    </div>
+                                    </button>
                                 ))
                             )}
                         </div>
                     )}
                 </div>
-                <div className="user-menu clickable-profile" onClick={handleProfileClick} title="View Profile">
-                    <div className="user-avatar">{user?.name?.[0]?.toUpperCase()}</div>
+                <button type="button" className="user-menu" onClick={handleProfileClick} title="View profile">
+                    <span className="user-avatar" aria-hidden="true">{user?.name?.[0]?.toUpperCase()}</span>
                     <span className="user-name">{user?.name}</span>
-                </div>
+                </button>
             </div>
-        </div>
+        </header>
     );
 };
 

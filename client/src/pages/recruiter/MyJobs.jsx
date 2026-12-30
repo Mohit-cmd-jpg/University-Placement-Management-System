@@ -1,53 +1,104 @@
 import { useState, useEffect } from 'react';
-import Layout from '../../components/Layout';
-import { jobAPI, applicationAPI, FILE_BASE_URL } from '../../services/api';
+import { Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import Layout from '../../components/Layout';
 import ATSScoreCard from '../../components/ATSScoreCard';
+import CountUp from '../../components/motion/CountUp';
+import ScoreLine from '../../components/motion/ScoreLine';
+import VoiceWave from '../../components/motion/VoiceWave';
+import Modal from '../../components/shared/Modal';
+import PageLoader from '../../components/shared/PageLoader';
+import StatusBadge from '../../components/shared/StatusBadge';
+import StudentRecord from '../../components/shared/StudentRecord';
+import { jobAPI, applicationAPI, FILE_BASE_URL } from '../../services/api';
 
-const statusColors = { pending: 'badge-warning', approved: 'badge-success', rejected: 'badge-danger' };
-const appStatusColors = { applied: 'badge-info', shortlisted: 'badge-warning', interview: 'badge-primary', selected: 'badge-success', rejected: 'badge-danger' };
+const FILTERS = ['all', 'approved', 'pending', 'rejected'];
 
-const recommendationColors = {
-    Strong: { bg: 'rgba(16,185,129,0.12)', color: 'var(--success)', border: 'rgba(16,185,129,0.3)' },
-    Moderate: { bg: 'rgba(234,179,8,0.12)', color: 'var(--warning)', border: 'rgba(234,179,8,0.3)' },
-    Weak: { bg: 'rgba(239,68,68,0.12)', color: 'var(--danger)', border: 'rgba(239,68,68,0.3)' },
+const formatDate = (value) => (value ? new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+const matchOf = (app) => app.aiEvaluation?.matchScore || app.aiEvaluation?.matchPercentage || 0;
+
+/** The next decision for an application, or null when there is none. */
+const nextDecision = (status) => {
+    if (status === 'applied') return ['shortlisted', 'Shortlist'];
+    if (status === 'shortlisted') return ['selected', 'Select'];
+    return null;
 };
 
-const MiniBar = ({ value, color }) => (
-    <div style={{ height: '4px', background: 'var(--bg-dark)', borderRadius: '99px', overflow: 'hidden', width: '60px', display: 'inline-block', verticalAlign: 'middle', marginLeft: '4px' }}>
-        <div style={{ height: '100%', width: `${value}%`, background: color, borderRadius: '99px' }} />
-    </div>
-);
+const Evaluation = ({ app, busy, onCheck }) => {
+    const ai = app.aiEvaluation;
+    if (!app.atsEvaluation && !matchOf(app)) return null;
+    return (
+        <section className="detail">
+            <div className="section-head">
+                <h3>Match with this job {ai?.recommendation && <StatusBadge status={ai.recommendation} />}</h3>
+                {app.atsEvaluation && <button type="button" className="btn-text" onClick={onCheck} disabled={busy}>{busy ? 'Checking...' : 'Check again'}</button>}
+            </div>
+            {app.atsEvaluation ? <ATSScoreCard result={app.atsEvaluation} /> : (
+                <div className="ats">
+                    <div className="big-score"><CountUp value={matchOf(app)} /><small> of 100</small></div>
+                    <div className="ats-parts">
+                        <ScoreLine label="Skills" score={ai.skillMatchScore || 0} max={100} />
+                        <ScoreLine label="Experience" score={ai.experienceMatchScore || 0} max={100} delay={0.07} />
+                    </div>
+                    {ai.strengthSummary && <section><h4>Strengths</h4><p>{ai.strengthSummary}</p></section>}
+                    {ai.riskFactors?.length > 0 && <section><h4>Risks</h4><ul>{ai.riskFactors.slice(0, 3).map((r, i) => <li key={i}>{r}</li>)}</ul></section>}
+                </div>
+            )}
+        </section>
+    );
+};
 
 const MyJobs = () => {
     const [jobs, setJobs] = useState([]);
     const [loading, setLoading] = useState(true);
     const [selectedJob, setSelectedJob] = useState(null);
     const [applicants, setApplicants] = useState([]);
+    const [loadingApplicants, setLoadingApplicants] = useState(false);
     const [ranking, setRanking] = useState(false);
     const [selectedCandidate, setSelectedCandidate] = useState(null);
     const [reEvaluating, setReEvaluating] = useState(false);
 
+    const [searchParams, setSearchParams] = useSearchParams();
+    const filter = searchParams.get('filter') || 'all';
+
     useEffect(() => { loadJobs(); }, []);
 
+    // The dashboard links here with ?job=<id> to open that job's applicants
+    useEffect(() => {
+        const wanted = jobs.find((j) => j._id === searchParams.get('job'));
+        if (!wanted) return;
+        viewApplicants(wanted);
+        setSearchParams({}, { replace: true });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [jobs]);
+
     const loadJobs = async () => {
-        try { const res = await jobAPI.getMyJobs(); setJobs(res.data); } catch { } finally { setLoading(false); }
+        try { const res = await jobAPI.getMyJobs(); setJobs(res.data); } catch { toast.error('Could not load your jobs'); } finally { setLoading(false); }
     };
 
     const viewApplicants = async (job) => {
         setSelectedJob(job);
         setSelectedCandidate(null);
-        try { const res = await applicationAPI.getJobApplicants(job._id); setApplicants(res.data); } catch { }
+        setApplicants([]);
+        setLoadingApplicants(true);
+        try {
+            const res = await applicationAPI.getJobApplicants(job._id);
+            setApplicants(res.data);
+        } catch {
+            toast.error('Could not load applicants');
+        } finally {
+            setLoadingApplicants(false);
+        }
     };
 
     const handleAIRank = async () => {
         if (!selectedJob || ranking) return;
         setRanking(true);
-        const toastId = toast.loading('✨ AI is analyzing and ranking candidates...');
+        const toastId = toast.loading('Ranking candidates against the job');
         try {
             const res = await applicationAPI.aiRank(selectedJob._id);
             setApplicants(res.data);
-            toast.success(`Candidates ranked! ${res.data.length} analysed.`, { id: toastId });
+            toast.success(`${res.data.length} candidates ranked`, { id: toastId });
         } catch (err) {
             toast.error(err.response?.data?.error || 'AI Ranking failed', { id: toastId });
         } finally {
@@ -67,7 +118,7 @@ const MyJobs = () => {
 
     const handleReEvaluate = async (candidateId) => {
         setReEvaluating(true);
-        const toastId = toast.loading('Re-evaluating resume...');
+        const toastId = toast.loading('Checking the resume again');
         try {
             const res = await applicationAPI.reEvaluateResume(candidateId);
             setApplicants(applicants.map(app => 
@@ -80,7 +131,7 @@ const MyJobs = () => {
                 atsEvaluation: res.data.atsEvaluation,
                 aiEvaluation: res.data.aiEvaluation 
             }));
-            toast.success('Resume re-evaluated with fresh ATS scoring!', { id: toastId });
+            toast.success('Resume checked again', { id: toastId });
         } catch (err) {
             toast.error(err.response?.data?.error || 'Re-evaluation failed', { id: toastId });
         } finally {
@@ -93,458 +144,136 @@ const MyJobs = () => {
         try { await jobAPI.delete(id); setJobs(jobs.filter(j => j._id !== id)); toast.success('Job deleted'); } catch { toast.error('Failed to delete'); }
     };
 
-    if (loading) return <Layout title="My Jobs"><div className="loading"><div className="spinner"></div></div></Layout>;
+    if (loading) return <PageLoader title="My jobs" />;
+
+    const shownJobs = filter === 'all' ? jobs : jobs.filter((j) => j.status === filter);
+    const rankedCount = applicants.filter((a) => matchOf(a) > 0).length;
+    const closeCandidate = () => setSelectedCandidate(null);
+    const decide = (status) => { updateAppStatus(selectedCandidate._id, status); closeCandidate(); };
+    const candidateStep = selectedCandidate && nextDecision(selectedCandidate.status);
 
     return (
-        <Layout title="My Jobs">
+        <Layout title="My jobs">
             <div className="fade-in">
                 {jobs.length === 0 ? (
-                    <div className="empty-state"><h3>No jobs posted yet</h3></div>
-                ) : (
-                    <div className="table-container">
-                        <table className="responsive-table">
-                            <thead>
-                                <tr>
-                                    <th>Title</th>
-                                    <th>Company</th>
-                                    <th>Type</th>
-                                    <th>Status</th>
-                                    <th>Deadline</th>
-                                    <th>Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {jobs.map((job) => (
-                                    <tr key={job._id}>
-                                        <td data-label="Title" style={{ fontWeight: 600 }}>{job.title}</td>
-                                        <td data-label="Company">{job.company}</td>
-                                        <td data-label="Type">{job.type}</td>
-                                        <td data-label="Status">
-                                            <span className={`badge ${statusColors[job.status]}`}>
-                                                {job.status.toUpperCase()}
-                                            </span>
-                                        </td>
-                                        <td data-label="Deadline">{new Date(job.deadline).toLocaleDateString()}</td>
-                                        <td data-label="Actions">
-                                            <div className="flex gap-1 justify-end-mobile">
-                                                <button className="btn btn-secondary btn-sm" onClick={() => viewApplicants(job)}>Applicants</button>
-                                                <button className="btn btn-danger btn-sm" onClick={() => deleteJob(job._id)}>Delete</button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                    <div className="empty-state">
+                        <h3>No jobs posted yet</h3>
+                        <p>The placement office approves each job before students see it.</p>
+                        <Link to="/recruiter/post-job" className="btn btn-primary mt-2">Post a job</Link>
                     </div>
-                )}
-            </div>
-
-            {/* Applicants Modal */}
-            {selectedJob && !selectedCandidate && (
-                <div className="modal-overlay" onClick={() => setSelectedJob(null)}>
-                    <div className="modal modal-lg" onClick={(e) => e.stopPropagation()} style={{ width: '95vw' }}>
-                        <div className="flex flex-col md-flex-row justify-between items-start md-items-center mb-4 gap-3">
-                            <div>
-                                <h2 style={{ margin: 0 }}>Applicants — {selectedJob.title}</h2>
-                                <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', margin: '0.25rem 0 0' }}>
-                                    {applicants.length} total •{' '}
-                                    {applicants.filter(a => a.aiEvaluation?.matchScore > 0).length} AI-ranked
-                                </p>
+                ) : (
+                    <>
+                        <div className="toolbar">
+                            <div className="tabs">
+                                {FILTERS.map((key) => {
+                                    const count = key === 'all' ? jobs.length : jobs.filter((j) => j.status === key).length;
+                                    return (
+                                        <button key={key} type="button" className={`tab ${filter === key ? 'active' : ''}`} aria-pressed={filter === key} onClick={() => setSearchParams(key === 'all' ? {} : { filter: key }, { replace: true })}>
+                                            {key.charAt(0).toUpperCase() + key.slice(1)} ({count})
+                                        </button>
+                                    );
+                                })}
                             </div>
-                            <button
-                                className="btn btn-primary btn-sm w-full-mobile"
-                                onClick={handleAIRank}
-                                disabled={ranking || applicants.length === 0}
-                                style={{ background: 'linear-gradient(135deg, #6366f1, #0ea5e9)', minWidth: '160px' }}
-                            >
-                                {ranking ? '✨ Ranking...' : '✨ AI Rank Candidates'}
-                            </button>
+                            <Link to="/recruiter/post-job" className="btn btn-primary btn-sm">Post a job</Link>
                         </div>
-
-                        {applicants.length === 0 ? (
-                            <p style={{ color: 'var(--text-muted)' }}>No applicants yet</p>
-                        ) : (
+                        {shownJobs.length === 0 ? <div className="empty-state"><h3>No {filter} jobs</h3></div> : (
                             <div className="table-container">
                                 <table className="responsive-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Candidate</th>
-                                            <th style={{ textAlign: 'center' }}>AI Match</th>
-                                            <th className="hidden-mobile">Skills</th>
-                                            <th>Resume</th>
-                                            <th>Status</th>
-                                            <th>Actions</th>
-                                        </tr>
-                                    </thead>
+                                    <thead><tr><th>Job</th><th>Type</th><th>Deadline</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
                                     <tbody>
-                                        {applicants.map((app) => {
-                                            const ai = app.aiEvaluation;
-                                            const matchScore = ai?.matchScore || ai?.matchPercentage || 0;
-                                            const hasAI = matchScore > 0;
-                                            const recStyle = hasAI && ai.recommendation ? recommendationColors[ai.recommendation] : null;
-
-                                            return (
-                                                <tr key={app._id} onClick={() => hasAI && setSelectedCandidate(app)} style={{ cursor: hasAI ? 'pointer' : 'default' }}>
-                                                    <td data-label="Candidate">
-                                                        <div style={{ fontWeight: 600 }}>{app.student?.name}</div>
-                                                        <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }} className="hidden-mobile">{app.student?.email}</div>
-                                                        {hasAI && recStyle && (
-                                                            <span style={{ fontSize: '0.64rem', fontWeight: 700, padding: '1px 6px', borderRadius: '99px', background: recStyle.bg, color: recStyle.color, border: `1px solid ${recStyle.border}`, display: 'inline-block', marginTop: '2px' }}>
-                                                                {ai.recommendation}
-                                                            </span>
-                                                        )}
-                                                    </td>
-                                                    <td data-label="AI Match" style={{ textAlign: 'center' }}>
-                                                        {hasAI ? (
-                                                            <div className="flex items-center justify-center-mobile gap-1">
-                                                                <span style={{ fontWeight: 800, fontSize: '0.95rem', color: matchScore >= 75 ? 'var(--success)' : matchScore >= 50 ? 'var(--warning)' : 'var(--danger)' }}>
-                                                                    {matchScore}%
-                                                                </span>
-                                                                <div className="hidden-mobile">
-                                                                    <MiniBar value={matchScore} color={matchScore >= 75 ? 'var(--success)' : matchScore >= 50 ? 'var(--warning)' : 'var(--danger)'} />
-                                                                </div>
-                                                            </div>
-                                                        ) : (
-                                                            <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>—</span>
-                                                        )}
-                                                    </td>
-                                                    <td data-label="Skills" className="hidden-mobile">
-                                                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.2rem' }}>
-                                                            {(app.student?.studentProfile?.skills || []).slice(0, 2).map((s, i) => (
-                                                                <span key={i} className="badge badge-primary" style={{ fontSize: '0.63rem' }}>{s}</span>
-                                                            ))}
-                                                        </div>
-                                                    </td>
-                                                    <td data-label="Resume" onClick={e => e.stopPropagation()}>
-                                                        {app.student?.studentProfile?.resumeUrl ? (
-                                                            <a href={`${FILE_BASE_URL}${app.student.studentProfile.resumeUrl}`} target="_blank" rel="noreferrer" className="btn btn-secondary btn-sm" style={{ padding: '0.2rem 0.5rem', fontSize: '0.72rem' }}>PDF</a>
-                                                        ) : (
-                                                            <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>—</span>
-                                                        )}
-                                                    </td>
-                                                    <td data-label="Status">
-                                                        <span className={`badge ${appStatusColors[app.status]}`} style={{ fontSize: '0.65rem' }}>
-                                                            {app.status.toUpperCase()}
-                                                        </span>
-                                                    </td>
-                                                    <td data-label="Actions" onClick={e => e.stopPropagation()}>
-                                                        <div className="flex gap-1 justify-end-mobile">
-                                                            <button className="btn btn-secondary btn-sm" title="View Profile" onClick={() => setSelectedCandidate(app)}>👤</button>
-                                                            {app.status === 'applied' && <button className="btn btn-success btn-sm" title="Shortlist" onClick={() => updateAppStatus(app._id, 'shortlisted')}>✔️</button>}
-                                                            {app.status === 'shortlisted' && <button className="btn btn-primary btn-sm" title="Select" onClick={() => updateAppStatus(app._id, 'selected')}>🎯</button>}
-                                                            <button className="btn btn-danger btn-sm" title="Reject" onClick={() => updateAppStatus(app._id, 'rejected')}>✖️</button>
-                                                        </div>
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })}
+                                        {shownJobs.map((job) => (
+                                            <tr key={job._id}>
+                                                <td data-label="Job"><button type="button" className="link-cell" onClick={() => viewApplicants(job)}>{job.title}</button></td>
+                                                <td data-label="Type">{job.type}</td>
+                                                <td data-label="Deadline">{formatDate(job.deadline)}</td>
+                                                <td data-label="Status"><StatusBadge status={job.status} /></td>
+                                                <td>
+                                                    <div className="row-actions">
+                                                        <button type="button" className="btn btn-sm" onClick={() => viewApplicants(job)}>Applicants</button>
+                                                        <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => deleteJob(job._id)}>Delete</button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
                                     </tbody>
                                 </table>
                             </div>
                         )}
+                    </>
+                )}
+            </div>
 
-                        <div className="modal-actions">
-                            <span className="hidden-mobile" style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>💡 Click a ranked candidate row to view AI detail</span>
-                            <button className="btn btn-secondary w-full-mobile" onClick={() => setSelectedJob(null)}>Close</button>
+            {selectedJob && !selectedCandidate && (
+                <Modal wide title={selectedJob.title} subtitle={loadingApplicants ? 'Loading applicants' : `${applicants.length} ${applicants.length === 1 ? 'applicant' : 'applicants'}, ${rankedCount} ranked`} onClose={() => setSelectedJob(null)}>
+                    {applicants.length > 0 && (
+                        <div className="toolbar">
+                            <button type="button" className="btn btn-primary btn-sm" onClick={handleAIRank} disabled={ranking}>{ranking ? 'Ranking...' : 'Rank with AI'}</button>
+                            {ranking ? <VoiceWave mode="thinking" size="sm" /> : <span className="muted">Open an applicant to see the full profile and match report.</span>}
                         </div>
-                    </div>
-                </div>
+                    )}
+                    {loadingApplicants ? (
+                        <div className="stack">{[0, 1, 2].map((n) => <div key={n} className="skeleton" style={{ height: 52 }} />)}</div>
+                    ) : applicants.length === 0 ? <p className="muted">No one has applied yet.</p> : (
+                        <div className="table-container">
+                            <table className="responsive-table">
+                                <thead><tr><th>Candidate</th><th>Match</th><th className="hidden-mobile">Skills</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+                                <tbody>
+                                    {applicants.map((app) => {
+                                        const match = matchOf(app);
+                                        const step = nextDecision(app.status);
+                                        const sp = app.student?.studentProfile || {};
+                                        return (
+                                            <tr key={app._id}>
+                                                <td data-label="Candidate">
+                                                    <div>
+                                                        <button type="button" className="link-cell" onClick={() => setSelectedCandidate(app)}>{app.student?.name || 'Student removed'}</button>
+                                                        <div className="muted hidden-mobile">{app.student?.email}</div>
+                                                    </div>
+                                                </td>
+                                                <td data-label="Match">
+                                                    {match > 0 ? (
+                                                        <div className="match">
+                                                            <span>{match}%</span>
+                                                            <span className="meter" aria-hidden="true"><span className={match < 50 ? 'low' : ''} style={{ width: `${match}%` }} /></span>
+                                                        </div>
+                                                    ) : <span className="muted">Not ranked</span>}
+                                                </td>
+                                                <td data-label="Skills" className="hidden-mobile">{(sp.skills || []).slice(0, 3).join(', ')}</td>
+                                                <td data-label="Status"><StatusBadge status={app.status} /></td>
+                                                <td>
+                                                    <div className="row-actions">
+                                                        {sp.resumeUrl && <a href={`${FILE_BASE_URL}${sp.resumeUrl}`} target="_blank" rel="noreferrer" className="btn btn-sm">Resume</a>}
+                                                        {step && <button type="button" className="btn btn-sm btn-primary" onClick={() => updateAppStatus(app._id, step[0])}>{step[1]}</button>}
+                                                        {app.status !== 'rejected' && <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => updateAppStatus(app._id, 'rejected')}>Reject</button>}
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </Modal>
             )}
 
-            {/* Candidate Detail Modal - Full Profile */}
             {selectedCandidate && (
-                <div className="modal-overlay" onClick={() => setSelectedCandidate(null)}>
-                    <div className="modal modal-lg" onClick={(e) => e.stopPropagation()} style={{ width: '95vw', maxHeight: '90vh', overflowY: 'auto', position: 'relative' }}>
-                        {/* Close button */}
-                        <button onClick={() => setSelectedCandidate(null)} style={{ position: 'absolute', top: '1rem', right: '1rem', background: 'none', border: 'none', fontSize: '1.5rem', cursor: 'pointer' }}>✕</button>
-                        
-                        <div style={{ marginBottom: '1.5rem', paddingRight: '2rem' }}>
-                            <h2 style={{ margin: 0 }}>📋 Applicant Profile</h2>
-                            <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem', marginTop: '0.25rem' }}>
-                                Applied: {selectedCandidate.appliedAt ? new Date(selectedCandidate.appliedAt).toLocaleDateString('en-IN') : 'N/A'} • Status: <span className={`badge ${appStatusColors[selectedCandidate.status]}`} style={{ fontSize: '0.65rem' }}>{selectedCandidate.status.toUpperCase()}</span>
-                            </p>
-                        </div>
-
-                        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: '1.5rem' }}>
-                            {/* Personal Information */}
-                            <div style={{ background: 'var(--bg-dark)', borderRadius: '10px', padding: '1.25rem' }}>
-                                <h4 style={{ marginTop: 0, marginBottom: '1rem', color: 'var(--primary)' }}>Personal Information</h4>
-                                
-                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem' }}>
-                                    <div>
-                                        <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'block', marginBottom: '0.25rem' }}>Full Name</label>
-                                        <p style={{ margin: 0, fontWeight: 600 }}>{selectedCandidate.student?.name || 'N/A'}</p>
-                                    </div>
-                                    
-                                    <div>
-                                        <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'block', marginBottom: '0.25rem' }}>Email</label>
-                                        <a href={`mailto:${selectedCandidate.student?.email}`} style={{ color: 'var(--primary)', fontWeight: 600, wordBreak: 'break-all' }}>{selectedCandidate.student?.email || 'N/A'}</a>
-                                    </div>
-
-                                    <div>
-                                        <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'block', marginBottom: '0.25rem' }}>Roll Number</label>
-                                        <p style={{ margin: 0, fontWeight: 600 }}>{selectedCandidate.student?.studentProfile?.rollNumber || 'N/A'}</p>
-                                    </div>
-
-                                    <div>
-                                        <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'block', marginBottom: '0.25rem' }}>Department</label>
-                                        <p style={{ margin: 0, fontWeight: 600 }}>{selectedCandidate.student?.studentProfile?.department || 'N/A'}</p>
-                                    </div>
-
-                                    <div>
-                                        <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'block', marginBottom: '0.25rem' }}>Batch</label>
-                                        <p style={{ margin: 0, fontWeight: 600 }}>{selectedCandidate.student?.studentProfile?.batch || 'N/A'}</p>
-                                    </div>
-
-                                    <div>
-                                        <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'block', marginBottom: '0.25rem' }}>CGPA</label>
-                                        <p style={{ margin: 0, fontWeight: 600 }}>{selectedCandidate.student?.studentProfile?.cgpa || 'N/A'}</p>
-                                    </div>
-
-                                    <div>
-                                        <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'block', marginBottom: '0.25rem' }}>Mobile Number</label>
-                                        <p style={{ margin: 0, fontWeight: 600 }}>{(selectedCandidate.student?.studentProfile?.phoneCountryCode || '+91') + ' ' + (selectedCandidate.student?.studentProfile?.phone || 'N/A')}</p>
-                                    </div>
-
-                                    <div>
-                                        <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'block', marginBottom: '0.25rem' }}>Gender</label>
-                                        <p style={{ margin: 0, fontWeight: 600 }}>{selectedCandidate.student?.studentProfile?.gender || 'N/A'}</p>
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Academic Performance */}
-                            <div style={{ background: 'var(--bg-dark)', borderRadius: '10px', padding: '1.25rem' }}>
-                                <h4 style={{ marginTop: 0, marginBottom: '1rem', color: 'var(--primary)' }}>Academic Performance</h4>
-                                
-                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem' }}>
-                                    <div>
-                                        <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'block', marginBottom: '0.25rem' }}>10th %</label>
-                                        <p style={{ margin: 0, fontWeight: 600 }}>{selectedCandidate.student?.studentProfile?.tenthPercentage ? `${selectedCandidate.student.studentProfile.tenthPercentage}%` : 'N/A'}</p>
-                                    </div>
-
-                                    <div>
-                                        <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'block', marginBottom: '0.25rem' }}>12th %</label>
-                                        <p style={{ margin: 0, fontWeight: 600 }}>{selectedCandidate.student?.studentProfile?.twelfthPercentage ? `${selectedCandidate.student.studentProfile.twelfthPercentage}%` : 'N/A'}</p>
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Skills */}
-                            {selectedCandidate.student?.studentProfile?.skills?.length > 0 && (
-                                <div style={{ background: 'var(--bg-dark)', borderRadius: '10px', padding: '1.25rem' }}>
-                                    <h4 style={{ marginTop: 0, marginBottom: '1rem', color: 'var(--primary)' }}>Skills</h4>
-                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-                                        {selectedCandidate.student.studentProfile.skills.map((skill, i) => (
-                                            <span key={i} className="badge badge-primary">{skill}</span>
-                                        ))}
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Work Experience */}
-                            {selectedCandidate.student?.studentProfile?.experience?.length > 0 && (
-                                <div style={{ background: 'var(--bg-dark)', borderRadius: '10px', padding: '1.25rem' }}>
-                                    <h4 style={{ marginTop: 0, marginBottom: '1rem', color: 'var(--primary)' }}>Work Experience</h4>
-                                    {selectedCandidate.student.studentProfile.experience.map((exp, i) => (
-                                        <div key={i} style={{ marginBottom: i === selectedCandidate.student.studentProfile.experience.length - 1 ? 0 : '1.25rem', borderBottom: i === selectedCandidate.student.studentProfile.experience.length - 1 ? 'none' : '1px solid var(--border)', paddingBottom: i === selectedCandidate.student.studentProfile.experience.length - 1 ? 0 : '1.25rem' }}>
-                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.5rem' }}>
-                                                <h5 style={{ margin: 0, fontWeight: 700 }}>{exp.title}</h5>
-                                                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{exp.duration}</span>
-                                            </div>
-                                            <p style={{ margin: '0.25rem 0', fontWeight: 600, fontSize: '0.9rem', color: 'var(--primary-light)' }}>{exp.company}</p>
-                                            <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{exp.description}</p>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-
-                            {/* Projects */}
-                            {selectedCandidate.student?.studentProfile?.projects?.length > 0 && (
-                                <div style={{ background: 'var(--bg-dark)', borderRadius: '10px', padding: '1.25rem' }}>
-                                    <h4 style={{ marginTop: 0, marginBottom: '1rem', color: 'var(--primary)' }}>Projects</h4>
-                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '1rem' }}>
-                                        {selectedCandidate.student.studentProfile.projects.map((proj, i) => (
-                                            <div key={i} style={{ padding: '1rem', background: 'rgba(255,255,255,0.03)', borderRadius: '8px', border: '1px solid var(--border)' }}>
-                                                <h5 style={{ margin: '0 0 0.5rem 0', fontWeight: 700 }}>{proj.title}</h5>
-                                                <p style={{ margin: '0 0 0.75rem 0', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{proj.description}</p>
-                                                {proj.link && (
-                                                    <a href={proj.link} target="_blank" rel="noreferrer" style={{ fontSize: '0.75rem', color: 'var(--primary)', textDecoration: 'underline' }}>View Project</a>
-                                                )}
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Certificates */}
-                            {selectedCandidate.student?.studentProfile?.certificates?.length > 0 && (
-                                <div style={{ background: 'var(--bg-dark)', borderRadius: '10px', padding: '1.25rem' }}>
-                                    <h4 style={{ marginTop: 0, marginBottom: '1rem', color: 'var(--primary)' }}>Certificates</h4>
-                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-                                        {selectedCandidate.student.studentProfile.certificates.map((cert, i) => (
-                                            <span key={i} style={{ padding: '0.4rem 0.8rem', background: 'rgba(16,185,129,0.1)', color: 'var(--success)', borderRadius: '8px', fontSize: '0.8rem', border: '1px solid rgba(16,185,129,0.2)' }}>
-                                                {cert}
-                                            </span>
-                                        ))}
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Professional Links */}
-                            {(selectedCandidate.student?.studentProfile?.linkedIn || selectedCandidate.student?.studentProfile?.github || selectedCandidate.student?.studentProfile?.portfolio) && (
-                                <div style={{ background: 'var(--bg-dark)', borderRadius: '10px', padding: '1.25rem' }}>
-                                    <h4 style={{ marginTop: 0, marginBottom: '1rem', color: 'var(--primary)' }}>Professional Links</h4>
-                                    
-                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem' }}>
-                                        {selectedCandidate.student?.studentProfile?.linkedIn && (
-                                            <div>
-                                                <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'block', marginBottom: '0.25rem' }}>LinkedIn</label>
-                                                <a href={selectedCandidate.student.studentProfile.linkedIn} target="_blank" rel="noreferrer" style={{ color: 'var(--primary)', wordBreak: 'break-all', fontWeight: 600 }}>
-                                                    View Profile
-                                                </a>
-                                            </div>
-                                        )}
-
-                                        {selectedCandidate.student?.studentProfile?.github && (
-                                            <div>
-                                                <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'block', marginBottom: '0.25rem' }}>GitHub</label>
-                                                <a href={selectedCandidate.student.studentProfile.github} target="_blank" rel="noreferrer" style={{ color: 'var(--primary)', wordBreak: 'break-all', fontWeight: 600 }}>
-                                                    View Profile
-                                                </a>
-                                            </div>
-                                        )}
-
-                                        {selectedCandidate.student?.studentProfile?.portfolio && (
-                                            <div>
-                                                <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'block', marginBottom: '0.25rem' }}>Portfolio</label>
-                                                <a href={selectedCandidate.student.studentProfile.portfolio} target="_blank" rel="noreferrer" style={{ color: 'var(--primary)', wordBreak: 'break-all', fontWeight: 600 }}>
-                                                    Visit Portfolio
-                                                </a>
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Address */}
-                            {selectedCandidate.student?.studentProfile?.address && (
-                                <div style={{ background: 'var(--bg-dark)', borderRadius: '10px', padding: '1.25rem' }}>
-                                    <h4 style={{ marginTop: 0, marginBottom: '1rem', color: 'var(--primary)' }}>Address</h4>
-                                    <p style={{ margin: 0 }}>{selectedCandidate.student.studentProfile.address}</p>
-                                </div>
-                            )}
-
-                            {/* Resume */}
-                            {selectedCandidate.student?.studentProfile?.resumeUrl && (
-                                <div style={{ background: 'var(--bg-dark)', borderRadius: '10px', padding: '1.25rem' }}>
-                                    <h4 style={{ marginTop: 0, marginBottom: '1rem', color: 'var(--primary)' }}>Resume</h4>
-                                    <a href={`${FILE_BASE_URL}${selectedCandidate.student.studentProfile.resumeUrl}`} target="_blank" rel="noreferrer" className="btn btn-primary btn-sm">
-                                        📄 Download Resume
-                                    </a>
-                                </div>
-                            )}
-
-                            {/* ATS Match / AI Evaluation (if available) */}
-                            {selectedCandidate.atsEvaluation ? (
-                                <div style={{ marginTop: '1.5rem' }}>
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                                        <h4 style={{ margin: 0, color: 'var(--primary)', fontSize: '0.95rem', fontWeight: 700 }}>🤖 ATS Evaluation</h4>
-                                        <button 
-                                            onClick={() => handleReEvaluate(selectedCandidate._id)} 
-                                            disabled={reEvaluating}
-                                            className="btn btn-secondary btn-sm"
-                                            style={{
-                                                padding: '0.4rem 0.8rem',
-                                                fontSize: '0.8rem',
-                                                cursor: reEvaluating ? 'not-allowed' : 'pointer',
-                                                opacity: reEvaluating ? 0.6 : 1
-                                            }}
-                                        >
-                                            {reEvaluating ? '⏳ Re-evaluating...' : '🔄 Re-evaluate'}
-                                        </button>
-                                    </div>
-                                    <ATSScoreCard result={selectedCandidate.atsEvaluation} />
-                                    {selectedCandidate.aiEvaluation?.recommendation && (() => {
-                                        const recStyle = recommendationColors[selectedCandidate.aiEvaluation.recommendation];
-                                        return (
-                                            <div style={{ display: 'flex', justifyContent: 'center', marginTop: '1rem' }}>
-                                                <span style={{ padding: '0.4rem 1rem', borderRadius: '99px', fontWeight: 700, fontSize: '0.85rem', background: recStyle.bg, color: recStyle.color, border: `1px solid ${recStyle.border}` }}>
-                                                    {selectedCandidate.aiEvaluation.recommendation} Candidate
-                                                </span>
-                                            </div>
-                                        );
-                                    })()}
-                                </div>
-                            ) : selectedCandidate.aiEvaluation?.matchScore > 0 && (
-                                <div style={{ background: 'linear-gradient(135deg, rgba(99,102,241,0.08), rgba(14,165,233,0.08))', borderRadius: '10px', padding: '1.25rem', border: '1px solid rgba(99,102,241,0.2)' }}>
-                                    <h4 style={{ marginTop: 0, marginBottom: '1rem', color: 'var(--primary)' }}>🤖 AI Evaluation</h4>
-                                    
-                                    <div className="grid-cols-1-mobile" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.75rem', marginBottom: '1.25rem' }}>
-                                        {(() => {
-                                            const ai = selectedCandidate.aiEvaluation;
-                                            const matchScore = ai.matchScore || ai.matchPercentage || 0;
-                                            const skillScore = ai.skillMatchScore || 0;
-                                            const expScore = ai.experienceMatchScore || 0;
-
-                                            return [
-                                                { label: 'Overall Match', value: matchScore, color: matchScore >= 75 ? 'var(--success)' : matchScore >= 50 ? 'var(--warning)' : 'var(--danger)' },
-                                                { label: 'Skills Match', value: skillScore, color: 'var(--secondary)' },
-                                                { label: 'Experience Match', value: expScore, color: 'var(--primary-light)' }
-                                            ].map(({ label, value, color }) => (
-                                                <div key={label} style={{ textAlign: 'center', padding: '0.75rem', background: 'var(--bg-dark)', borderRadius: '8px' }}>
-                                                    <div style={{ fontSize: '1.25rem', fontWeight: 800, color }}>{value}%</div>
-                                                    <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>{label}</div>
-                                                </div>
-                                            ));
-                                        })()}
-                                    </div>
-
-                                    {selectedCandidate.aiEvaluation.recommendation && (() => {
-                                        const recStyle = recommendationColors[selectedCandidate.aiEvaluation.recommendation];
-                                        return (
-                                            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '1rem' }}>
-                                                <span style={{ padding: '0.4rem 1rem', borderRadius: '99px', fontWeight: 700, fontSize: '0.85rem', background: recStyle.bg, color: recStyle.color, border: `1px solid ${recStyle.border}` }}>
-                                                    {selectedCandidate.aiEvaluation.recommendation} Candidate
-                                                </span>
-                                            </div>
-                                        );
-                                    })()}
-
-                                    {selectedCandidate.aiEvaluation.strengthSummary && (
-                                        <div style={{ padding: '0.75rem', background: 'rgba(16,185,129,0.06)', borderRadius: '8px', border: '1px solid rgba(16,185,129,0.15)', marginBottom: '0.75rem' }}>
-                                            <p style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--success)', marginBottom: '0.25rem' }}>✓ Strengths</p>
-                                            <p style={{ fontSize: '0.84rem', margin: 0 }}>{selectedCandidate.aiEvaluation.strengthSummary}</p>
-                                        </div>
-                                    )}
-
-                                    {selectedCandidate.aiEvaluation.riskFactors?.length > 0 && (
-                                        <div style={{ padding: '0.75rem', background: 'rgba(239,68,68,0.06)', borderRadius: '8px', border: '1px solid rgba(239,68,68,0.15)' }}>
-                                            <p style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--danger)', marginBottom: '0.5rem' }}>⚠️ Risk Factors</p>
-                                            <ul style={{ paddingLeft: '1.25rem', margin: 0 }}>
-                                                {selectedCandidate.aiEvaluation.riskFactors.slice(0, 3).map((r, i) => <li key={i} style={{ fontSize: '0.82rem', marginBottom: '0.25rem' }}>{r}</li>)}
-                                            </ul>
-                                        </div>
-                                    )}
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Actions */}
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginTop: '1.5rem' }}>
-                            {selectedCandidate.status === 'applied' && (
-                                <button className="btn btn-success btn-sm flex-1" onClick={() => { updateAppStatus(selectedCandidate._id, 'shortlisted'); setSelectedCandidate(null); }}>✔️ Shortlist</button>
-                            )}
-                            {selectedCandidate.status === 'shortlisted' && (
-                                <button className="btn btn-primary btn-sm flex-1" onClick={() => { updateAppStatus(selectedCandidate._id, 'selected'); setSelectedCandidate(null); }}>🎯 Select for Interview</button>
-                            )}
-                            {selectedCandidate.status !== 'rejected' && (
-                                <button className="btn btn-danger btn-sm flex-1" onClick={() => { updateAppStatus(selectedCandidate._id, 'rejected'); setSelectedCandidate(null); }}>✖️ Reject</button>
-                            )}
-                            <button className="btn btn-secondary btn-sm w-full-mobile" onClick={() => setSelectedCandidate(null)}>Close</button>
-                        </div>
-                    </div>
-                </div>
+                <Modal
+                    wide
+                    title={selectedCandidate.student?.name || 'Applicant'}
+                    subtitle={<>Applied {formatDate(selectedCandidate.appliedAt)} <StatusBadge status={selectedCandidate.status} /></>}
+                    onClose={closeCandidate}
+                    actions={(
+                        <>
+                            <button type="button" className="btn" onClick={closeCandidate}>Back to applicants</button>
+                            {selectedCandidate.status !== 'rejected' && <button type="button" className="btn btn-outline-danger" onClick={() => decide('rejected')}>Reject</button>}
+                            {candidateStep && <button type="button" className="btn btn-primary" onClick={() => decide(candidateStep[0])}>{candidateStep[1]}</button>}
+                        </>
+                    )}
+                >
+                    <StudentRecord student={selectedCandidate.student} />
+                    <Evaluation app={selectedCandidate} busy={reEvaluating} onCheck={() => handleReEvaluate(selectedCandidate._id)} />
+                </Modal>
             )}
         </Layout>
     );

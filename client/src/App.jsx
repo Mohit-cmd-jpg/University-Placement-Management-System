@@ -1,5 +1,6 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
+import { MotionConfig } from 'framer-motion';
 import { AuthProvider } from './context/AuthContext';
 import ErrorBoundary from './components/ErrorBoundary';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -47,12 +48,13 @@ import AIChat from './pages/AIChat';
 function App() {
   return (
     <ErrorBoundary>
+      <MotionConfig reducedMotion="user">
       <Router>
         <AuthProvider>
-          <Toaster position="top-right" toastOptions={{
-            style: { background: '#1e1e2e', color: '#f0f0f5', border: '1px solid rgba(255,255,255,0.1)' },
-            success: { iconTheme: { primary: '#10b981', secondary: '#f0f0f5' } },
-            error: { iconTheme: { primary: '#ef4444', secondary: '#f0f0f5' } }
+          <Toaster position="top-center" toastOptions={{
+            style: { background: '#12151c', color: '#ffffff', borderRadius: '8px', fontSize: '15px', padding: '12px 16px', maxWidth: '420px' },
+            success: { iconTheme: { primary: '#4ac98a', secondary: '#12151c' } },
+            error: { iconTheme: { primary: '#ff9b8f', secondary: '#12151c' } }
           }} />
           <Routes>
             {/* Public Routes */}
@@ -101,6 +103,7 @@ function App() {
           </Routes>
         </AuthProvider>
       </Router>
+      </MotionConfig>
     </ErrorBoundary>
   );
 }

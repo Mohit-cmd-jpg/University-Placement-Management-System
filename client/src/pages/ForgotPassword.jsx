@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { authAPI } from '../services/api';
 import toast from 'react-hot-toast';
+import AuthShell from '../components/AuthShell';
+import PasswordInput from '../components/PasswordInput';
+import PasswordChecklist from '../components/PasswordChecklist';
 import { getPasswordValidationFeedback, getPasswordStrengthLevel } from '../utils/passwordValidator';
 
 const ForgotPassword = () => {
@@ -100,183 +103,83 @@ const ForgotPassword = () => {
         }
     };
 
+    const passwordsMatch = newPassword === confirmPassword;
+
+    if (step === 4) {
+        return (
+            <AuthShell title="Password updated" subtitle="Sign in with your new password. We are taking you there now.">
+                <svg className="auth-done" viewBox="0 0 64 64" aria-hidden="true">
+                    <circle cx="32" cy="32" r="30" />
+                    <path d="m20 33 8.5 8.5L45 24" />
+                </svg>
+            </AuthShell>
+        );
+    }
+
     return (
-        <div className="auth-page">
-            {/* Floating back button */}
-            <button
-                onClick={handleGoBack}
-                style={{
-                    position: 'fixed',
-                    top: '1.25rem',
-                    left: '1.5rem',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '0.4rem',
-                    padding: '0.5rem 1rem',
-                    background: 'var(--bg-card)',
-                    border: '1px solid var(--border)',
-                    borderRadius: '4px',
-                    fontSize: '0.85rem',
-                    fontWeight: 500,
-                    color: 'var(--text-primary)',
-                    cursor: 'pointer',
-                    boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
-                    transition: 'transform 0.15s ease, box-shadow 0.15s ease',
-                    zIndex: 100,
-                }}
-                onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 4px 16px rgba(0,0,0,0.12)'; }}
-                onMouseLeave={e => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = '0 2px 8px rgba(0,0,0,0.08)'; }}
-            >
-                ← Back
-            </button>
-
-            <div className="auth-card fade-in">
-                {/* Step 1: Email Input */}
-                {step === 1 && (
-                    <>
-                        <h1>Forgot Password?</h1>
-                        <p className="subtitle">Enter your email to reset your password</p>
-                        <form onSubmit={handleRequestOtp}>
-                            <div className="form-group">
-                                <label>Email Address</label>
-                                <input
-                                    type="email"
-                                    value={email}
-                                    onChange={(e) => setEmail(e.target.value)}
-                                    placeholder="Enter your registered email"
-                                    required
-                                />
-                            </div>
-                            <button type="submit" className="btn btn-primary" disabled={loading}>
-                                {loading ? 'Sending OTP...' : 'Send OTP'}
-                            </button>
-                        </form>
-                    </>
-                )}
-
-                {/* Step 2: OTP Verification and New Password */}
-                {step === 2 && (
-                    <>
-                        <h1>Reset Your Password</h1>
-                        <p className="subtitle">Enter the OTP and your new password</p>
-                        <form onSubmit={handleResetPassword}>
-                            <div className="form-group">
-                                <label>Verification Code (OTP)</label>
-                                <input
-                                    type="text"
-                                    value={otp}
-                                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                                    placeholder="Enter 6-digit OTP"
-                                    maxLength="6"
-                                    required
-                                />
-                                <small style={{ color: 'var(--text-muted)' }}>Check your email for the verification code</small>
-                            </div>
-                            <div className="form-group">
-                                <label>New Password</label>
-                                <input
-                                    type="password"
-                                    value={newPassword}
-                                    onChange={(e) => {
-                                        setNewPassword(e.target.value);
-                                        setPasswordFeedback(getPasswordValidationFeedback(e.target.value));
-                                    }}
-                                    placeholder="Create a strong password"
-                                    required
-                                />
-                                {newPassword && (
-                                    <div style={{ marginTop: '0.5rem' }}>
-                                        <div style={{ fontSize: '0.875rem', marginBottom: '0.5rem' }}>
-                                            Strength: <strong style={{
-                                                color: passwordStrength === 'Strong' ? '#10b981' :
-                                                       passwordStrength === 'Good' ? '#f59e0b' :
-                                                       passwordStrength === 'Fair' ? '#f97316' :
-                                                       '#ef4444'
-                                            }}>
-                                                {passwordStrength}
-                                            </strong>
-                                        </div>
-                                        <div style={{ fontSize: '0.8rem', color: '#666' }}>
-                                            {passwordFeedback?.requirements.map((req, idx) => (
-                                                <div key={idx} style={{
-                                                    display: 'flex',
-                                                    alignItems: 'center',
-                                                    gap: '0.5rem',
-                                                    marginBottom: '0.25rem'
-                                                }}>
-                                                    <span style={{
-                                                        color: req.satisfied ? '#10b981' : '#ccc'
-                                                    }}>
-                                                        {req.satisfied ? '✓' : '✗'}
-                                                    </span>
-                                                    <span style={{
-                                                        color: req.satisfied ? '#10b981' : '#999'
-                                                    }}>
-                                                        {req.rule}
-                                                    </span>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-                            <div className="form-group">
-                                <label>Confirm Password</label>
-                                <input
-                                    type="password"
-                                    value={confirmPassword}
-                                    onChange={(e) => setConfirmPassword(e.target.value)}
-                                    placeholder="Re-enter your new password"
-                                    required
-                                />
-                                {confirmPassword && newPassword !== confirmPassword && (
-                                    <div style={{ fontSize: '0.875rem', color: '#ef4444', marginTop: '0.25rem' }}>
-                                        ✗ Passwords do not match
-                                    </div>
-                                )}
-                                {confirmPassword && newPassword === confirmPassword && (
-                                    <div style={{ fontSize: '0.875rem', color: '#10b981', marginTop: '0.25rem' }}>
-                                        ✓ Passwords match
-                                    </div>
-                                )}
-                            </div>
-                            <button 
-                                type="submit" 
-                                className="btn btn-primary" 
-                                disabled={loading || !isPasswordValid || newPassword !== confirmPassword}
-                            >
-                                {loading ? 'Resetting Password...' : 'Reset Password'}
-                            </button>
-                        </form>
-                    </>
-                )}
-
-                {/* Step 4: Success Message */}
-                {step === 4 && (
-                    <>
-                        <div style={{ textAlign: 'center' }}>
-                            <div style={{
-                                fontSize: '3rem',
-                                marginBottom: '1rem',
-                                animation: 'fadeIn 0.5s ease'
-                            }}>
-                                ✓
-                            </div>
-                            <h1>Password Reset Successfully!</h1>
-                            <p className="subtitle">Your password has been updated. You can now sign in with your new password.</p>
-                            <p style={{ color: 'var(--text-muted)', marginTop: '0.5rem' }}>Redirecting to login in a moment...</p>
-                        </div>
-                    </>
-                )}
-
-                {/* Footer Links */}
-                {step !== 4 && (
-                    <div className="auth-footer">
-                        Remember your password? <Link to="/login">Sign In</Link>
+        <AuthShell
+            title={step === 1 ? 'Forgot your password?' : 'Set a new password'}
+            subtitle={step === 1 ? 'Enter your email and we will send you a code.' : `Enter the 6-digit code we sent to ${email}.`}
+            footer={<>Remember your password? <Link to="/login">Sign in</Link></>}
+        >
+            {step === 1 && (
+                <form onSubmit={handleRequestOtp} className="auth-form">
+                    <div className="form-group">
+                        <label htmlFor="reset-email">Email address</label>
+                        <input id="reset-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@college.edu" required />
                     </div>
-                )}
-            </div>
-        </div>
+                    <button type="submit" className="btn btn-primary btn-lg" disabled={loading}>
+                        {loading ? 'Sending code...' : 'Send code'}
+                    </button>
+                    <button type="button" className="btn btn-text" onClick={handleGoBack}>Back</button>
+                </form>
+            )}
+
+            {step === 2 && (
+                <form onSubmit={handleResetPassword} className="auth-form">
+                    <div className="form-group">
+                        <label htmlFor="reset-otp">Verification code</label>
+                        <input
+                            id="reset-otp"
+                            className="otp-input"
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            value={otp}
+                            onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                            placeholder="000000"
+                            maxLength="6"
+                            required
+                        />
+                    </div>
+                    <div className="form-group">
+                        <label htmlFor="reset-password">New password</label>
+                        <PasswordInput
+                            id="reset-password"
+                            autoComplete="new-password"
+                            value={newPassword}
+                            onChange={(e) => {
+                                setNewPassword(e.target.value);
+                                setPasswordFeedback(getPasswordValidationFeedback(e.target.value));
+                            }}
+                            required
+                        />
+                        {newPassword && <PasswordChecklist strength={passwordStrength} requirements={passwordFeedback?.requirements} />}
+                    </div>
+                    <div className="form-group">
+                        <label htmlFor="reset-confirm">Confirm password</label>
+                        <PasswordInput id="reset-confirm" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required />
+                        {confirmPassword && (
+                            <p className={`form-hint ${passwordsMatch ? 'field-ok' : 'field-error'}`}>{passwordsMatch ? 'Passwords match' : 'Passwords do not match'}</p>
+                        )}
+                    </div>
+                    <button type="submit" className="btn btn-primary btn-lg" disabled={loading || !isPasswordValid || !passwordsMatch}>
+                        {loading ? 'Saving...' : 'Reset password'}
+                    </button>
+                    <button type="button" className="btn btn-text" onClick={handleGoBack} disabled={loading}>Use a different email</button>
+                </form>
+            )}
+        </AuthShell>
     );
 };
 

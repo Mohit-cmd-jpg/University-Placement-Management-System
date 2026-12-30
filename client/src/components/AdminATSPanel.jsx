@@ -1,7 +1,14 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import Layout from './Layout';
 import toast from 'react-hot-toast';
 import api from '../services/api';
+
+const WEIGHTS = [
+    ['keywordWeight', 'Keywords from the job'],
+    ['skillsWeight', 'Skills'],
+    ['experienceWeight', 'Experience'],
+    ['formattingWeight', 'Resume format'],
+];
 
 const AdminATSPanel = () => {
   const [weights, setWeights] = useState({
@@ -13,11 +20,10 @@ const AdminATSPanel = () => {
   
   const [thresholdScore, setThresholdScore] = useState(60);
   const [customKeywords, setCustomKeywords] = useState('');
-  const [status, setStatus] = useState('');
 
   // Fetch current admin settings
   useEffect(() => {
-    api.get('/admin-ats/ats-settings') // Example endpoint
+    api.get('/admin-ats/ats-settings')
       .then(res => res.data)
       .then(data => {
         if (data.weights) setWeights(data.weights);
@@ -37,7 +43,7 @@ const AdminATSPanel = () => {
   const handleSave = async () => {
     const total = Object.values(weights).reduce((a, b) => a + b, 0);
     if (total !== 100) {
-      toast.error(`Total weight must be 100. Currently: ${total}`);
+      toast.error(`The weights must add up to 100. They add up to ${total} now.`);
       return;
     }
 
@@ -49,86 +55,61 @@ const AdminATSPanel = () => {
       });
 
       if (response.status === 200) {
-        toast.success('Settings successfully saved!');
+        toast.success('Scoring rules saved');
       } else {
-        toast.error('Failed to save settings.');
+        toast.error('Could not save the scoring rules');
       }
     } catch (err) {
       console.error(err);
-      toast.error('Error connecting to server.');
+      toast.error('Could not save the scoring rules');
     }
   };
 
-  return (
-    <Layout title="ATS Scoring Configuration">
-      <div style={{ padding: '2rem', background: 'var(--bg-card)', borderRadius: 'var(--radius)', boxShadow: 'var(--shadow)', maxWidth: '800px', margin: '2rem auto' }}>
-        
-        {/* Weights */}
-        <div style={{ marginBottom: '2rem' }}>
-          <h3 style={{ fontSize: '1.25rem', borderBottom: '1px solid var(--border)', paddingBottom: '0.5rem', marginBottom: '1rem', color: 'var(--text-primary)' }}>Scoring Weights <span style={{fontSize:'0.85rem', color: 'var(--text-muted)'}}>(Must equal 100%)</span></h3>
-          
-          {Object.keys(weights).map(key => (
-            <div key={key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-              <label style={{ textTransform: 'capitalize', color: 'var(--text-secondary)', width: '33%' }}>
-                {key.replace('Weight', '')} Weight
-              </label>
-              <div style={{ display: 'flex', alignItems: 'center', width: '30%' }}>
-                <input 
-                  type="number"
-                  name={key}
-                  value={weights[key]}
-                  onChange={handleWeightChange}
-                  style={{ width: '100%', padding: '0.5rem', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', textAlign: 'right' }}
-                  min="0" max="100"
-                />
-                <span style={{ marginLeft: '0.5rem', color: 'var(--text-muted)' }}>%</span>
-              </div>
+    const total = WEIGHTS.reduce((sum, [key]) => sum + (weights[key] || 0), 0);
+
+    return (
+        <Layout title="Resume scoring">
+            <div className="fade-in narrow">
+                <p className="muted mb-3">These rules decide how a resume is scored against a job.</p>
+
+                <section>
+                    <div className="section-head">
+                        <h2>What counts</h2>
+                        <span className={total === 100 ? 'field-ok' : 'field-error'} aria-live="polite">{total} of 100</span>
+                    </div>
+                    <div className="weight-bar" aria-hidden="true">
+                        {WEIGHTS.map(([key]) => <span key={key} style={{ flexGrow: weights[key] || 0 }} />)}
+                    </div>
+                    <div className="form-row">
+                        {WEIGHTS.map(([key, label], i) => (
+                            <div key={key} className="form-group">
+                                <label htmlFor={`w-${key}`}><span className={`weight-dot w${i}`} aria-hidden="true" />{label}</label>
+                                <input id={`w-${key}`} type="number" name={key} value={weights[key]} onChange={handleWeightChange} min="0" max="100" />
+                            </div>
+                        ))}
+                    </div>
+                </section>
+
+                <section className="form-section">
+                    <h2>Extra keywords</h2>
+                    <div className="form-group">
+                        <label htmlFor="ats-keywords">Look for these in every resume, separated by commas</label>
+                        <textarea id="ats-keywords" rows="3" value={customKeywords} onChange={(e) => setCustomKeywords(e.target.value)} placeholder="Agile, full stack, leadership" />
+                    </div>
+                </section>
+
+                <section className="form-section">
+                    <h2>Pass mark</h2>
+                    <div className="form-group">
+                        <label htmlFor="ats-threshold">A resume passes at {thresholdScore} or above</label>
+                        <input id="ats-threshold" type="range" min="0" max="100" value={thresholdScore} onChange={(e) => setThresholdScore(Number(e.target.value))} />
+                    </div>
+                </section>
+
+                <button type="button" onClick={handleSave} className="btn btn-primary btn-lg">Save scoring rules</button>
             </div>
-          ))}
-
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 'bold', marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--border)' }}>
-            <span>Total Weight:</span>
-            <span style={{ color: Object.values(weights).reduce((a, b) => a + b) !== 100 ? 'var(--danger)' : 'var(--success)' }}>
-              {Object.values(weights).reduce((a, b) => a + b)}%
-            </span>
-          </div>
-        </div>
-
-        {/* Keywords */}
-        <div style={{ marginBottom: '2rem' }}>
-          <h3 style={{ fontSize: '1.25rem', borderBottom: '1px solid var(--border)', paddingBottom: '0.5rem', marginBottom: '1rem', color: 'var(--text-primary)' }}>Global Custom Keywords</h3>
-          <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '0.5rem' }}>Comma-separated keywords prioritized in all ATS evaluations.</p>
-          <textarea 
-            rows="3"
-            style={{ width: '100%', padding: '0.75rem', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
-            value={customKeywords}
-            onChange={(e) => setCustomKeywords(e.target.value)}
-            placeholder="e.g., Agile, Full Stack, Leadership"
-          />
-        </div>
-
-        {/* Threshold */}
-        <div style={{ marginBottom: '2rem' }}>
-          <h3 style={{ fontSize: '1.25rem', borderBottom: '1px solid var(--border)', paddingBottom: '0.5rem', marginBottom: '1rem', color: 'var(--text-primary)' }}>Pass Threshold</h3>
-          <label style={{ display: 'block', color: 'var(--text-secondary)', marginBottom: '0.5rem' }}>Minimum Acceptable ATS Score</label>
-          <div style={{ display: 'flex', alignItems: 'center' }}>
-              <input 
-                type="range" 
-                style={{ flex: 1, marginRight: '1.5rem' }} 
-                min="0" max="100" 
-                value={thresholdScore}
-                onChange={(e) => setThresholdScore(Number(e.target.value))}
-              />
-              <span style={{ fontWeight: 'bold', border: '1px solid var(--border)', padding: '0.5rem', borderRadius: 'var(--radius-sm)' }}>{thresholdScore}%</span>
-          </div>
-        </div>
-
-        <button onClick={handleSave} className="btn btn-primary" style={{ width: '100%', padding: '0.75rem' }}>
-          Save ATS Settings
-        </button>
-      </div>
-    </Layout>
-  );
+        </Layout>
+    );
 };
 
 export default AdminATSPanel;

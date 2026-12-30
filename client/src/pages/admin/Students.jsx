@@ -1,15 +1,20 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { FiSearch } from 'react-icons/fi';
 import Layout from '../../components/Layout';
+import PageLoader from '../../components/shared/PageLoader';
+import StatusBadge from '../../components/shared/StatusBadge';
 import { studentAPI, adminAPI, FILE_BASE_URL } from '../../services/api';
 import toast from 'react-hot-toast';
 
 const AdminStudents = () => {
     const navigate = useNavigate();
     const [students, setStudents] = useState([]);
+    const [query, setQuery] = useState('');
+    const [filter, setFilter] = useState('all');
     const [loading, setLoading] = useState(true);
 
-    useEffect(() => { studentAPI.getAll().then(res => setStudents(res.data)).catch(() => { }).finally(() => setLoading(false)); }, []);
+    useEffect(() => { studentAPI.getAll().then(res => setStudents(res.data)).catch(() => { toast.error('Failed to load students'); }).finally(() => setLoading(false)); }, []);
 
     const toggleVerify = async (id, current) => {
         try {
@@ -28,64 +33,62 @@ const AdminStudents = () => {
         } catch { toast.error('Error deleting student'); }
     };
 
-    if (loading) return <Layout title="Student Management"><div className="loading"><div className="spinner"></div></div></Layout>;
+    if (loading) return <PageLoader title="Students" />;
+
+    const isDone = (s) => !!s.isVerified;
+    const tabs = [
+        ['all', 'All', students.length],
+        ['pending', 'Pending', students.filter((s) => !isDone(s)).length],
+        ['verified', 'Verified', students.filter(isDone).length],
+    ];
+    const shown = students.filter((s) => (filter === 'all' || isDone(s) === (filter === 'verified'))
+        && `${s.name} ${s.email} ${s.studentProfile?.department || ''}`.toLowerCase().includes(query.trim().toLowerCase()));
 
     return (
-        <Layout title="Student Management">
+        <Layout title="Students">
             <div className="fade-in">
-                <p style={{ color: 'var(--text-muted)', marginBottom: '1.5rem' }}>{students.length} students registered</p>
-                <div className="table-container">
-                    <table className="responsive-table">
-                        <thead>
-                            <tr>
-                                <th>Name</th>
-                                <th className="hidden-mobile">Email</th>
-                                <th>Dept</th>
-                                <th>CGPA</th>
-                                <th className="hidden-mobile">Batch</th>
-                                <th>Resume</th>
-                                <th>Status</th>
-                                <th>Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {students.map((s) => (
-                                <tr key={s._id}>
-                                    <td data-label="Name" style={{ fontWeight: 600 }}>{s.name}</td>
-                                    <td data-label="Email" className="hidden-mobile">{s.email}</td>
-                                    <td data-label="Dept">{s.studentProfile?.department || 'N/A'}</td>
-                                    <td data-label="CGPA">{s.studentProfile?.cgpa || 'N/A'}</td>
-                                    <td data-label="Batch" className="hidden-mobile">{s.studentProfile?.batch || 'N/A'}</td>
-                                    <td data-label="Resume">
-                                        {s.studentProfile?.resumeUrl ? (
-                                            <a href={`${FILE_BASE_URL}${s.studentProfile.resumeUrl}`} target="_blank" rel="noreferrer" className="btn btn-secondary btn-sm" style={{ padding: '0.2rem 0.5rem', fontSize: '0.75rem' }}>PDF</a>
-                                        ) : (
-                                            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>—</span>
-                                        )}
-                                    </td>
-                                    <td data-label="Status">
-                                        <span className={`badge ${s.isVerified ? 'badge-success' : 'badge-warning'}`}>
-                                            {s.isVerified ? 'VERIFIED' : 'PENDING'}
-                                        </span>
-                                    </td>
-                                    <td data-label="Actions">
-                                        <div className="flex gap-1 justify-end-mobile" style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                                            <button className="btn btn-sm btn-primary" onClick={() => navigate(`/admin/students/${s._id}`)}>
-                                                Details
-                                            </button>
-                                            <button className={`btn btn-sm ${s.isVerified ? 'btn-warning' : 'btn-success'}`} onClick={() => toggleVerify(s._id, s.isVerified)}>
-                                                {s.isVerified ? 'Revoke' : 'Verify'}
-                                            </button>
-                                            <button className="btn btn-sm btn-outline-danger" onClick={() => handleDelete(s._id)}>
-                                                Delete
-                                            </button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                <div className="toolbar">
+                    <div className="tabs">
+                        {tabs.map(([key, label, count]) => (
+                            <button key={key} type="button" className={`tab ${filter === key ? 'active' : ''}`} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label} ({count})</button>
+                        ))}
+                    </div>
+                    <div className="search">
+                        <FiSearch aria-hidden="true" />
+                        <input type="search" aria-label="Search name, email or department" placeholder="Search name, email or department" value={query} onChange={(e) => setQuery(e.target.value)} />
+                    </div>
                 </div>
+
+                {shown.length === 0 ? <div className="empty-state"><h3>No students here</h3>{query && <p>Nothing matches "{query}".</p>}</div> : (
+                    <div className="table-container">
+                        <table className="responsive-table">
+                            <thead><tr><th>Student</th><th>Department</th><th>CGPA</th><th className="hidden-mobile">Batch</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+                            <tbody>
+                                {shown.map((s) => (
+                                    <tr key={s._id}>
+                                        <td data-label="Student">
+                                            <div>
+                                                <button type="button" className="link-cell" onClick={() => navigate(`/admin/students/${s._id}`)}>{s.name}</button>
+                                                <div className="muted">{s.email}</div>
+                                            </div>
+                                        </td>
+                                        <td data-label="Department">{s.studentProfile?.department || <span className="muted">Not given</span>}</td>
+                                        <td data-label="CGPA">{s.studentProfile?.cgpa || <span className="muted">Not given</span>}</td>
+                                        <td data-label="Batch" className="hidden-mobile">{s.studentProfile?.batch}</td>
+                                        <td data-label="Status"><StatusBadge status={isDone(s) ? 'verified' : 'pending'} /></td>
+                                        <td>
+                                            <div className="row-actions">
+                                                {s.studentProfile?.resumeUrl && <a href={`${FILE_BASE_URL}${s.studentProfile.resumeUrl}`} target="_blank" rel="noreferrer" className="btn btn-sm">Resume</a>}
+                                                <button type="button" className={`btn btn-sm ${isDone(s) ? '' : 'btn-primary'}`} onClick={() => toggleVerify(s._id, s.isVerified)}>{isDone(s) ? 'Revoke' : 'Verify'}</button>
+                                                <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => handleDelete(s._id)}>Delete</button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
             </div>
         </Layout>
     );

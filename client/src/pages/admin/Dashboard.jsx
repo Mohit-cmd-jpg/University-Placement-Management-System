@@ -1,95 +1,87 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import Layout from '../../components/Layout';
-import { adminAPI, notificationAPI } from '../../services/api';
-import { FiUsers, FiBriefcase, FiCheckCircle, FiFileText, FiClock, FiBell } from 'react-icons/fi';
+import CountUp from '../../components/motion/CountUp';
+import PageLoader from '../../components/shared/PageLoader';
+import StatusBadge from '../../components/shared/StatusBadge';
+import { adminAPI } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 const AdminDashboard = () => {
-    const navigate = useNavigate();
+    const { user } = useAuth();
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(true);
-    const [notificationCount, setNotificationCount] = useState(0);
 
     useEffect(() => {
-        const fetchData = async () => {
-            try {
-                setLoading(true);
-                const [dashRes, notifRes] = await Promise.all([
-                    adminAPI.getDashboard(),
-                    notificationAPI.getUnreadCount()
-                ]);
-                setData(dashRes.data);
-                setNotificationCount(notifRes.data.count);
-            } catch (error) {
+        adminAPI.getDashboard()
+            .then((res) => setData(res.data))
+            .catch((error) => {
                 console.error(error);
-                adminAPI.getDashboard().then(res => setData(res.data)).catch(() => { });
-            } finally {
-                setLoading(false);
-            }
-        };
-        fetchData();
+                toast.error('Could not load the overview');
+            })
+            .finally(() => setLoading(false));
     }, []);
 
-    if (loading) return <Layout title="Admin Dashboard"><div className="loading"><div className="spinner"></div></div></Layout>;
+    if (loading) return <PageLoader title="Dashboard" />;
+
+    const pendingJobs = data?.pendingJobs || 0;
+    const pendingRecruiters = data?.pendingRecruiters || 0;
+    const waiting = [
+        pendingJobs && plural(pendingJobs, 'job', 'jobs'),
+        pendingRecruiters && plural(pendingRecruiters, 'recruiter', 'recruiters'),
+    ].filter(Boolean);
+    const stats = [
+        ['/admin/students', data?.totalStudents, 'Students'],
+        ['/admin/reports', data?.placedStudents, 'Placed'],
+        ['/admin/jobs', data?.totalJobs, 'Live jobs'],
+        ['/admin/reports', data?.totalApplications, 'Applications'],
+    ];
 
     return (
-        <Layout title="Admin Dashboard">
+        <Layout title="Dashboard">
             <div className="fade-in">
-                <h1 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '2rem' }}>Placement Overview 📊</h1>
+                <div className="page-head"><h2 className="page-title">Welcome back, {user?.name?.split(' ')[0]}</h2></div>
+
+                {waiting.length > 0 && (
+                    <section className="next-step">
+                        <div>
+                            <h2>{waiting.join(' and ')} waiting for approval</h2>
+                            <p>Students cannot see a job, and recruiters cannot post one, until you approve them.</p>
+                        </div>
+                        <div className="next-step-actions">
+                            {pendingRecruiters > 0 && <Link to="/admin/recruiters" className={pendingJobs ? 'btn-plain' : 'btn'}>Review recruiters</Link>}
+                            {pendingJobs > 0 && <Link to="/admin/jobs" className="btn">Review jobs</Link>}
+                        </div>
+                    </section>
+                )}
+
                 <div className="stats-grid">
-                    <div className="stat-card clickable" onClick={() => navigate('/admin/students')}>
-                        <div className="stat-icon blue"><FiUsers /></div>
-                        <div className="stat-info"><h3>{data?.totalStudents || 0}</h3><p>Total Students</p></div>
-                    </div>
-                    <div className="stat-card clickable" onClick={() => navigate('/admin/reports')}>
-                        <div className="stat-icon green"><FiCheckCircle /></div>
-                        <div className="stat-info"><h3>{data?.placedStudents || 0}</h3><p>Placed Students</p></div>
-                    </div>
-                    <div className="stat-card clickable" onClick={() => navigate('/admin/jobs')}>
-                        <div className="stat-icon cyan"><FiBriefcase /></div>
-                        <div className="stat-info"><h3>{data?.totalJobs || 0}</h3><p>Active Jobs</p></div>
-                    </div>
-                    <div className="stat-card clickable" onClick={() => navigate('/admin/jobs')}>
-                        <div className="stat-icon orange"><FiClock /></div>
-                        <div className="stat-info"><h3>{data?.pendingJobs || 0}</h3><p>Job Approvals</p></div>
-                    </div>
-                    <div className="stat-card clickable" onClick={() => navigate('/admin/recruiters')}>
-                        <div className="stat-icon purple" style={{ color: '#a855f7', backgroundColor: '#faf5ff' }}>
-                            <FiUsers />
-                        </div>
-                        <div className="stat-info"><h3>{data?.pendingRecruiters || 0}</h3><p>Recruiter Approvals</p></div>
-                    </div>
-                    <div className="stat-card clickable" onClick={() => navigate('/admin/reports')}>
-                        <div className="stat-icon red"><FiFileText /></div>
-                        <div className="stat-info"><h3>{data?.totalApplications || 0}</h3><p>Total Applications</p></div>
-                    </div>
-                    <div className="stat-card clickable" onClick={() => navigate('/admin/notifications')}>
-                        <div className="stat-icon purple" style={{ color: '#f59e0b', backgroundColor: '#fffbeb' }}>
-                            <FiBell />
-                        </div>
-                        <div className="stat-info"><h3>{notificationCount}</h3><p>Notifications</p></div>
-                    </div>
+                    {stats.map(([to, value, label]) => (
+                        <Link key={label} to={to} className="stat-card">
+                            <div className="stat-info"><h3><CountUp value={value || 0} /></h3><p>{label}</p></div>
+                        </Link>
+                    ))}
                 </div>
 
-                <div className="card">
-                    <h3 className="card-title" style={{ marginBottom: '1rem' }}>Recent Applications</h3>
+                <section>
+                    <div className="section-head"><h2>Latest applications</h2></div>
                     {data?.recentApplications?.length > 0 ? (
-                        <div className="table-container">
-                            <table className="responsive-table">
-                                <thead><tr><th>Student</th><th>Job</th><th>Company</th></tr></thead>
-                                <tbody>
-                                    {data.recentApplications.map((app) => (
-                                        <tr key={app._id}>
-                                            <td data-label="Student">{app.student?.name || 'N/A'}</td>
-                                            <td data-label="Job">{app.job?.title || 'N/A'}</td>
-                                            <td data-label="Company">{app.job?.company || 'N/A'}</td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
+                        <div className="row-list">
+                            {data.recentApplications.map((app) => (
+                                <div key={app._id} className="row">
+                                    <div>
+                                        <strong>{app.student?.name || 'Student removed'}</strong>
+                                        <span className="muted">{[app.job?.title, app.job?.company].filter(Boolean).join(', ') || 'Job removed'}</span>
+                                    </div>
+                                    {app.status && <StatusBadge status={app.status} />}
+                                </div>
+                            ))}
                         </div>
-                    ) : <p style={{ color: 'var(--text-muted)' }}>No recent applications</p>}
-                </div>
+                    ) : <p className="muted">No applications yet.</p>}
+                </section>
             </div>
         </Layout>
     );

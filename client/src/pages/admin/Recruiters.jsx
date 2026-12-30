@@ -1,12 +1,17 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { FiSearch } from 'react-icons/fi';
 import Layout from '../../components/Layout';
+import PageLoader from '../../components/shared/PageLoader';
+import StatusBadge from '../../components/shared/StatusBadge';
 import { adminAPI } from '../../services/api';
 import toast from 'react-hot-toast';
 
 const AdminRecruiters = () => {
     const navigate = useNavigate();
     const [recruiters, setRecruiters] = useState([]);
+    const [query, setQuery] = useState('');
+    const [filter, setFilter] = useState('all');
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
@@ -35,63 +40,60 @@ const AdminRecruiters = () => {
         } catch { toast.error('Error deleting recruiter'); }
     };
 
-    if (loading) return <Layout title="Recruiter Management"><div className="loading"><div className="spinner"></div></div></Layout>;
+    if (loading) return <PageLoader title="Recruiters" />;
+
+    const isDone = (s) => !!s.isApprovedByAdmin;
+    const tabs = [
+        ['all', 'All', recruiters.length],
+        ['pending', 'Pending', recruiters.filter((s) => !isDone(s)).length],
+        ['approved', 'Approved', recruiters.filter(isDone).length],
+    ];
+    const shown = recruiters.filter((s) => (filter === 'all' || isDone(s) === (filter === 'approved'))
+        && `${s.name} ${s.email} ${s.recruiterProfile?.company || ''}`.toLowerCase().includes(query.trim().toLowerCase()));
 
     return (
-        <Layout title="Recruiter Management">
+        <Layout title="Recruiters">
             <div className="fade-in">
-                <p style={{ color: 'var(--text-muted)', marginBottom: '1.5rem' }}>{recruiters.length} recruiters registered</p>
-                <div className="table-container">
-                    <table className="responsive-table">
-                        <thead>
-                            <tr>
-                                <th>Name</th>
-                                <th>Email</th>
-                                <th>Company</th>
-                                <th>Designation</th>
-                                <th>Status</th>
-                                <th>Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {recruiters.length > 0 ? recruiters.map((r) => (
-                                <tr key={r._id}>
-                                    <td data-label="Name" style={{ fontWeight: 600 }}>{r.name}</td>
-                                    <td data-label="Email">{r.email}</td>
-                                    <td data-label="Company">{r.recruiterProfile?.company || 'N/A'}</td>
-                                    <td data-label="Designation">{r.recruiterProfile?.designation || 'N/A'}</td>
-                                    <td data-label="Status">
-                                        <span className={`badge ${r.isApprovedByAdmin ? 'badge-success' : 'badge-warning'}`}>
-                                            {r.isApprovedByAdmin ? 'APPROVED' : 'PENDING'}
-                                        </span>
-                                    </td>
-                                    <td data-label="Actions">
-                                        <div className="flex gap-1 justify-end-mobile" style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                                            <button className="btn btn-sm btn-primary" onClick={() => navigate(`/admin/recruiters/${r._id}`)}>
-                                                Details
-                                            </button>
-                                            <button
-                                                className={`btn btn-sm ${r.isApprovedByAdmin ? 'btn-warning' : 'btn-success'}`}
-                                                onClick={() => toggleVerify(r._id, r.isApprovedByAdmin)}
-                                            >
-                                                {r.isApprovedByAdmin ? 'Revoke' : 'Approve'}
-                                            </button>
-                                            <button className="btn btn-sm btn-outline-danger" onClick={() => handleDelete(r._id)}>
-                                                Delete
-                                            </button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            )) : (
-                                <tr>
-                                    <td colSpan="6" style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)' }}>
-                                        No recruiters found
-                                    </td>
-                                </tr>
-                            )}
-                        </tbody>
-                    </table>
+                <div className="toolbar">
+                    <div className="tabs">
+                        {tabs.map(([key, label, count]) => (
+                            <button key={key} type="button" className={`tab ${filter === key ? 'active' : ''}`} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label} ({count})</button>
+                        ))}
+                    </div>
+                    <div className="search">
+                        <FiSearch aria-hidden="true" />
+                        <input type="search" aria-label="Search name, email or company" placeholder="Search name, email or company" value={query} onChange={(e) => setQuery(e.target.value)} />
+                    </div>
                 </div>
+
+                {shown.length === 0 ? <div className="empty-state"><h3>No recruiters here</h3>{query && <p>Nothing matches "{query}".</p>}</div> : (
+                    <div className="table-container">
+                        <table className="responsive-table">
+                            <thead><tr><th>Recruiter</th><th>Company</th><th>Designation</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+                            <tbody>
+                                {shown.map((s) => (
+                                    <tr key={s._id}>
+                                        <td data-label="Recruiter">
+                                            <div>
+                                                <button type="button" className="link-cell" onClick={() => navigate(`/admin/recruiters/${s._id}`)}>{s.name}</button>
+                                                <div className="muted">{s.email}</div>
+                                            </div>
+                                        </td>
+                                        <td data-label="Company">{s.recruiterProfile?.company || <span className="muted">Not given</span>}</td>
+                                        <td data-label="Designation">{s.recruiterProfile?.designation || <span className="muted">Not given</span>}</td>
+                                        <td data-label="Status"><StatusBadge status={isDone(s) ? 'approved' : 'pending'} /></td>
+                                        <td>
+                                            <div className="row-actions">
+                                                <button type="button" className={`btn btn-sm ${isDone(s) ? '' : 'btn-primary'}`} onClick={() => toggleVerify(s._id, s.isApprovedByAdmin)}>{isDone(s) ? 'Revoke' : 'Approve'}</button>
+                                                <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => handleDelete(s._id)}>Delete</button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
             </div>
         </Layout>
     );

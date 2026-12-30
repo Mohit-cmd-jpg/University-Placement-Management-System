@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { authAPI } from '../services/api';
 import toast from 'react-hot-toast';
+import AuthShell from '../components/AuthShell';
+import PasswordInput from '../components/PasswordInput';
+import PasswordChecklist from '../components/PasswordChecklist';
 import { getPasswordValidationFeedback, getPasswordStrengthLevel } from '../utils/passwordValidator';
 
 const Register = () => {
@@ -104,132 +107,73 @@ const Register = () => {
         }
     };
 
+    const passwordsMatch = form.password === form.confirmPassword;
+
     return (
-        <div className="auth-page">
-            <div className="auth-card fade-in">
-                <h1>{step === 1 ? 'Create Account' : 'Verify Email'}</h1>
-                <p className="subtitle">
-                    {step === 1 ? 'Join the placement portal' : `Enter the 6-digit code sent to ${form.email}`}
-                </p>
-
-                {step === 1 ? (
-                    <>
-                        <div className="role-tabs">
-                            <div className={`role-tab ${form.role === 'student' ? 'active' : ''}`} onClick={() => setForm({ ...form, role: 'student' })}>🎓 Student</div>
-                            <div className={`role-tab ${form.role === 'recruiter' ? 'active' : ''}`} onClick={() => setForm({ ...form, role: 'recruiter' })}>🏢 Recruiter</div>
+        <AuthShell
+            title={step === 1 ? 'Create your account' : 'Check your email'}
+            subtitle={step === 1 ? 'Recruiter accounts are reviewed before they open.' : `Enter the 6-digit code we sent to ${form.email}.`}
+            footer={<>Already have an account? <Link to="/login">Sign in</Link></>}
+        >
+            {step === 1 ? (
+                <form onSubmit={handleSendOTP} className="auth-form">
+                    <fieldset className="form-group">
+                        <legend>I am a</legend>
+                        <div className="choice-row role-choice">
+                            <button type="button" className="choice" aria-pressed={form.role === 'student'} onClick={() => setForm({ ...form, role: 'student' })}>Student</button>
+                            <button type="button" className="choice" aria-pressed={form.role === 'recruiter'} onClick={() => setForm({ ...form, role: 'recruiter' })}>Recruiter</button>
                         </div>
-                        <form onSubmit={handleSendOTP}>
-                            <div className="form-group">
-                                <label>Full Name</label>
-                                <input name="name" value={form.name} onChange={handleChange} placeholder="Enter your name" required />
-                            </div>
-                            <div className="form-group">
-                                <label>Email Address</label>
-                                <input name="email" type="email" value={form.email} onChange={handleChange} placeholder="Enter your email" required />
-                            </div>
-                            <div className="form-group">
-                                <label>Password</label>
-                                <input 
-                                    name="password" 
-                                    type="password" 
-                                    value={form.password} 
-                                    onChange={handleChange} 
-                                    placeholder="Create a strong password" 
-                                    required 
-                                />
-                                {form.password && (
-                                    <div style={{ marginTop: '0.5rem' }}>
-                                        <div style={{ fontSize: '0.875rem', marginBottom: '0.5rem' }}>
-                                            Strength: <strong style={{
-                                                color: passwordStrength === 'Strong' ? '#10b981' :
-                                                       passwordStrength === 'Good' ? '#f59e0b' :
-                                                       passwordStrength === 'Fair' ? '#f97316' :
-                                                       '#ef4444'
-                                            }}>
-                                                {passwordStrength}
-                                            </strong>
-                                        </div>
-                                        <div style={{ fontSize: '0.8rem', color: '#666' }}>
-                                            {passwordFeedback?.requirements.map((req, idx) => (
-                                                <div key={idx} style={{
-                                                    display: 'flex',
-                                                    alignItems: 'center',
-                                                    gap: '0.5rem',
-                                                    marginBottom: '0.25rem'
-                                                }}>
-                                                    <span style={{
-                                                        color: req.satisfied ? '#10b981' : '#ccc'
-                                                    }}>
-                                                        {req.satisfied ? '✓' : '✗'}
-                                                    </span>
-                                                    <span style={{
-                                                        color: req.satisfied ? '#10b981' : '#999'
-                                                    }}>
-                                                        {req.rule}
-                                                    </span>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-                            <div className="form-group">
-                                <label>Confirm Password</label>
-                                <input 
-                                    name="confirmPassword" 
-                                    type="password" 
-                                    value={form.confirmPassword} 
-                                    onChange={handleChange} 
-                                    placeholder="Re-enter your password" 
-                                    required 
-                                />
-                                {form.confirmPassword && form.password !== form.confirmPassword && (
-                                    <div style={{ fontSize: '0.875rem', color: '#ef4444', marginTop: '0.25rem' }}>
-                                        ✗ Passwords do not match
-                                    </div>
-                                )}
-                                {form.confirmPassword && form.password === form.confirmPassword && (
-                                    <div style={{ fontSize: '0.875rem', color: '#10b981', marginTop: '0.25rem' }}>
-                                        ✓ Passwords match
-                                    </div>
-                                )}
-                            </div>
-                            <button 
-                                type="submit" 
-                                className="btn btn-primary" 
-                                disabled={loading || !isPasswordValid || form.password !== form.confirmPassword}
-                            >
-                                {loading ? 'Sending OTP...' : 'Send Verification OTP'}
-                            </button>
-                        </form>
-                    </>
-                ) : (
-                    <form onSubmit={handleVerifyOTP}>
-                        <div className="form-group">
-                            <label>One-Time Password (OTP)</label>
-                            <input
-                                type="text"
-                                value={otp}
-                                onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                                placeholder="Enter 6-digit OTP"
-                                required
-                                autoFocus
-                            />
-                        </div>
-                        <button type="submit" className="btn btn-primary" disabled={loading}>
-                            {loading ? 'Verifying...' : 'Verify & Create Account'}
-                        </button>
-                        <button type="button" className="btn btn-text" onClick={() => setStep(1)} disabled={loading}>
-                            Back to Signup
-                        </button>
-                    </form>
-                )}
-
-                <div className="auth-footer">
-                    Already have an account? <Link to="/login">Sign In</Link>
-                </div>
-            </div>
-        </div>
+                    </fieldset>
+                    <div className="form-group">
+                        <label htmlFor="reg-name">Full name</label>
+                        <input id="reg-name" name="name" autoComplete="name" value={form.name} onChange={handleChange} required />
+                    </div>
+                    <div className="form-group">
+                        <label htmlFor="reg-email">Email address</label>
+                        <input id="reg-email" name="email" type="email" autoComplete="email" value={form.email} onChange={handleChange} placeholder="you@college.edu" required />
+                    </div>
+                    <div className="form-group">
+                        <label htmlFor="reg-password">Password</label>
+                        <PasswordInput id="reg-password" name="password" autoComplete="new-password" value={form.password} onChange={handleChange} required />
+                        {form.password && <PasswordChecklist strength={passwordStrength} requirements={passwordFeedback?.requirements} />}
+                    </div>
+                    <div className="form-group">
+                        <label htmlFor="reg-confirm">Confirm password</label>
+                        <PasswordInput id="reg-confirm" name="confirmPassword" autoComplete="new-password" value={form.confirmPassword} onChange={handleChange} required />
+                        {form.confirmPassword && (
+                            <p className={`form-hint ${passwordsMatch ? 'field-ok' : 'field-error'}`}>{passwordsMatch ? 'Passwords match' : 'Passwords do not match'}</p>
+                        )}
+                    </div>
+                    <button type="submit" className="btn btn-primary btn-lg" disabled={loading || !isPasswordValid || !passwordsMatch}>
+                        {loading ? 'Sending code...' : 'Send verification code'}
+                    </button>
+                </form>
+            ) : (
+                <form onSubmit={handleVerifyOTP} className="auth-form">
+                    <div className="form-group">
+                        <label htmlFor="reg-otp">Verification code</label>
+                        <input
+                            id="reg-otp"
+                            className="otp-input"
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            value={otp}
+                            onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                            placeholder="000000"
+                            required
+                            autoFocus
+                        />
+                    </div>
+                    <button type="submit" className="btn btn-primary btn-lg" disabled={loading}>
+                        {loading ? 'Verifying...' : 'Verify and create account'}
+                    </button>
+                    <button type="button" className="btn btn-text" onClick={() => setStep(1)} disabled={loading}>
+                        Change my details
+                    </button>
+                </form>
+            )}
+        </AuthShell>
     );
 };
 

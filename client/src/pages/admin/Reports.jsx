@@ -1,8 +1,47 @@
 import { useState, useEffect } from 'react';
-import { createPortal } from 'react-dom';
+// eslint-disable-next-line no-unused-vars
+import { motion } from 'framer-motion';
+import { FiCheck } from 'react-icons/fi';
 import Layout from '../../components/Layout';
+import CountUp from '../../components/motion/CountUp';
+import Modal from '../../components/shared/Modal';
+import PageLoader from '../../components/shared/PageLoader';
+import StatusBadge from '../../components/shared/StatusBadge';
 import { adminAPI, studentAPI, jobAPI, applicationAPI } from '../../services/api';
 import toast from 'react-hot-toast';
+
+const STATUS_ORDER = ['applied', 'shortlisted', 'interview', 'selected', 'rejected'];
+const formatDate = (value) => new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+
+/** One labelled bar. `back` draws a paler bar behind it for a total. */
+const BarRow = ({ label, value, width, back, delay = 0 }) => {
+    const grow = (to) => ({ initial: { width: 0 }, whileInView: { width: `${to}%` }, viewport: { once: true }, transition: { duration: 0.7, delay, ease: [0.22, 1, 0.36, 1] } });
+    return (
+        <div className="bar-row">
+            <div><span>{label}</span><strong>{value}</strong></div>
+            <div className="meter" aria-hidden="true">
+                {back !== undefined && <motion.span className="back" {...grow(back)} />}
+                <motion.span {...grow(width)} />
+            </div>
+        </div>
+    );
+};
+
+/** Columns for each list that opens from the totals. */
+const VIEWS = {
+    students: {
+        head: ['Name', 'Email', 'Department', 'CGPA', 'Status'],
+        row: (s) => [<strong key="n">{s.name}</strong>, s.email, s.studentProfile?.department, s.studentProfile?.cgpa, <StatusBadge key="s" status={s.studentProfile?.isPlaced ? 'placed' : 'unplaced'}>{s.studentProfile?.isPlaced ? 'Placed' : 'Not placed'}</StatusBadge>],
+    },
+    jobs: {
+        head: ['Job', 'Company', 'Posted by', 'Salary', 'Status'],
+        row: (j) => [<strong key="n">{j.title}</strong>, j.company, j.postedBy?.name, j.salary && `₹ ${j.salary}`, <StatusBadge key="s" status={j.status} />],
+    },
+    applications: {
+        head: ['Student', 'Job', 'Company', 'Applied', 'Status'],
+        row: (a) => [<strong key="n">{a.student?.name || 'Student removed'}</strong>, a.job?.title || 'Job removed', a.job?.company, formatDate(a.appliedAt), <StatusBadge key="s" status={a.status} />],
+    },
+};
 
 const AdminReports = () => {
     const [data, setData] = useState(null);
@@ -25,80 +64,30 @@ const AdminReports = () => {
     });
     const [exporting, setExporting] = useState(false);
 
-    useEffect(() => { adminAPI.getReports().then(res => setData(res.data)).catch(() => { }).finally(() => setLoading(false)); }, []);
+    useEffect(() => { adminAPI.getReports().then(res => setData(res.data)).catch((error) => console.error(error)).finally(() => setLoading(false)); }, []);
 
-    const handleViewTotalStudents = async () => {
+    const openView = async (view, title, load) => {
+        setViewData([]);
+        setViewTitle(title);
+        setSelectedView(view);
+        setViewLoading(true);
         try {
-            setViewLoading(true);
-            const res = await studentAPI.getAll();
-            setViewData(res.data);
-            setViewTitle('All Students');
-            setSelectedView('students');
+            setViewData(await load());
         } catch (error) {
             console.error(error);
+            toast.error('Could not load the list');
+            setSelectedView(null);
         } finally {
             setViewLoading(false);
         }
     };
 
-    const handleViewPlacedStudents = async () => {
-        try {
-            setViewLoading(true);
-            const res = await studentAPI.getAll();
-            const placed = res.data.filter(s => s.studentProfile?.isPlaced);
-            setViewData(placed);
-            setViewTitle('Placed Students');
-            setSelectedView('students');
-        } catch (error) {
-            console.error(error);
-        } finally {
-            setViewLoading(false);
-        }
-    };
-
-    const handleViewUnplacedStudents = async () => {
-        try {
-            setViewLoading(true);
-            const res = await studentAPI.getAll();
-            const unplaced = res.data.filter(s => !s.studentProfile?.isPlaced);
-            setViewData(unplaced);
-            setViewTitle('Unplaced Students');
-            setSelectedView('students');
-        } catch (error) {
-            console.error(error);
-        } finally {
-            setViewLoading(false);
-        }
-    };
-
-    const handleViewActiveJobs = async () => {
-        try {
-            setViewLoading(true);
-            const res = await jobAPI.getAll();
-            const active = res.data.filter(j => j.status === 'approved');
-            setViewData(active);
-            setViewTitle('Active Jobs');
-            setSelectedView('jobs');
-        } catch (error) {
-            console.error(error);
-        } finally {
-            setViewLoading(false);
-        }
-    };
-
-    const handleViewApplications = async () => {
-        try {
-            setViewLoading(true);
-            const res = await applicationAPI.getAll();
-            setViewData(res.data);
-            setViewTitle('All Applications');
-            setSelectedView('applications');
-        } catch (error) {
-            console.error(error);
-        } finally {
-            setViewLoading(false);
-        }
-    };
+    const loadStudents = async () => (await studentAPI.getAll()).data;
+    const handleViewTotalStudents = () => openView('students', 'All students', loadStudents);
+    const handleViewPlacedStudents = () => openView('students', 'Placed students', async () => (await loadStudents()).filter(s => s.studentProfile?.isPlaced));
+    const handleViewUnplacedStudents = () => openView('students', 'Not placed yet', async () => (await loadStudents()).filter(s => !s.studentProfile?.isPlaced));
+    const handleViewActiveJobs = () => openView('jobs', 'Live jobs', async () => (await jobAPI.getAll()).data.filter(j => j.status === 'approved'));
+    const handleViewApplications = () => openView('applications', 'All applications', async () => (await applicationAPI.getAll()).data);
 
     const handleDataTypeToggle = (type) => {
         setSelectedDataTypes(prev => ({ ...prev, [type]: !prev[type] }));
@@ -123,7 +112,7 @@ const AdminReports = () => {
 
             if (!response.ok) {
                 if (response.status === 401) {
-                    toast.error('⚠️ Session expired. Please login again.');
+                    toast.error('Session expired. Please login again.');
                     localStorage.removeItem('token');
                     localStorage.removeItem('user');
                     window.location.href = '/login';
@@ -144,7 +133,7 @@ const AdminReports = () => {
             document.body.removeChild(link);
             window.URL.revokeObjectURL(blobUrl);
             
-            toast.success('✅ JSON export downloaded!');
+            toast.success('Export downloaded');
             setShowExportModal(false);
         } catch (error) {
             console.error('Export error:', error);
@@ -281,7 +270,6 @@ const AdminReports = () => {
             ((a.placed / Math.max(a.total, 1)) < (b.placed / Math.max(b.total, 1)) ? a : b)
         , data.branchStats?.[0] || {});
         if (lowestDept._id) {
-            const lowestRate = ((lowestDept.placed / Math.max(lowestDept.total, 1)) * 100).toFixed(0);
             lines.push(`${lowestDept._id} has lowest placement rate,High,Focus on skill development and mock interviews`);
         }
         
@@ -318,353 +306,119 @@ const AdminReports = () => {
         link.click();
         document.body.removeChild(link);
         
-        toast.success('✅ Placement analytics exported successfully!');
+        toast.success('Report downloaded');
     };
 
-    if (loading) return <Layout title="Reports"><div className="loading"><div className="spinner"></div></div></Layout>;
-    if (!data) return <Layout title="Reports"><p>Error loading reports</p></Layout>;
+    if (loading) return <PageLoader title="Reports" />;
+    if (!data) return <Layout title="Reports"><div className="empty-state"><h3>Could not load the reports</h3><button type="button" className="btn mt-2" onClick={() => window.location.reload()}>Try again</button></div></Layout>;
 
-    const maxBranch = Math.max(...(data.branchStats || []).map(b => b.total), 1);
-    const maxCompany = Math.max(...(data.companyStats || []).map(c => c.count), 1);
+    const { overview } = data;
+    const branches = data.branchStats || [];
+    const companies = (data.companyStats || []).slice(0, 5);
+    const stages = [...(data.applicationStats || [])].sort((a, b) => STATUS_ORDER.indexOf(a._id) - STATUS_ORDER.indexOf(b._id));
+    const maxBranch = Math.max(...branches.map(b => b.total), 1);
+    const maxCompany = Math.max(...companies.map(c => c.count), 1);
+    const maxStage = Math.max(...stages.map(s => s.count), 1);
+    const placedShare = Math.round((overview.placedStudents / Math.max(overview.totalStudents, 1)) * 100);
+    const totals = [
+        [handleViewTotalStudents, overview.totalStudents, 'Students'],
+        [handleViewPlacedStudents, overview.placedStudents, 'Placed'],
+        [handleViewUnplacedStudents, overview.unplacedStudents, 'Not placed yet'],
+        [handleViewActiveJobs, overview.approvedJobs, 'Live jobs'],
+        [handleViewApplications, overview.totalApplications, 'Applications'],
+    ];
+    const view = VIEWS[selectedView];
 
     return (
-        <Layout title="Analytics & Reports">
+        <Layout title="Reports">
             <div className="fade-in">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem', gap: '1rem', flexWrap: 'wrap' }}>
-                    <p style={{ color: 'var(--text-muted)', margin: 0, flex: 1 }}>Comprehensive placement analytics and performance tracking.</p>
-                    <div style={{ display: 'flex', gap: '0.75rem' }}>
-                        <button className="btn btn-primary btn-sm" onClick={() => setShowExportModal(true)}>📥 Export Data</button>
-                        <button className="btn btn-secondary btn-sm" onClick={exportToCSV}>📋 Quick Export (CSV)</button>
+                <div className="toolbar">
+                    <h2 className="page-title"><CountUp value={placedShare} />% of students are placed</h2>
+                    <div className="row-actions">
+                        <button type="button" className="btn btn-sm" onClick={() => setShowExportModal(true)}>Export raw data</button>
+                        <button type="button" className="btn btn-primary btn-sm" onClick={exportToCSV}>Download report (CSV)</button>
                     </div>
                 </div>
 
-                {/* Overview Row */}
                 <div className="stats-grid">
-                    <div className="stat-card" onClick={handleViewTotalStudents} style={{ cursor: 'pointer', transition: 'transform 0.2s' }} onMouseEnter={(e) => e.currentTarget.style.transform = 'translateY(-4px)'} onMouseLeave={(e) => e.currentTarget.style.transform = 'none'}>
-                        <div className="stat-icon blue"><span>👥</span></div><div className="stat-info"><h3>{data.overview.totalStudents}</h3><p>Total Students</p></div>
-                    </div>
-                    <div className="stat-card" onClick={handleViewPlacedStudents} style={{ cursor: 'pointer', transition: 'transform 0.2s' }} onMouseEnter={(e) => e.currentTarget.style.transform = 'translateY(-4px)'} onMouseLeave={(e) => e.currentTarget.style.transform = 'none'}>
-                        <div className="stat-icon green"><span>✅</span></div><div className="stat-info"><h3>{data.overview.placedStudents}</h3><p>Placed</p></div>
-                    </div>
-                    <div className="stat-card" onClick={handleViewUnplacedStudents} style={{ cursor: 'pointer', transition: 'transform 0.2s' }} onMouseEnter={(e) => e.currentTarget.style.transform = 'translateY(-4px)'} onMouseLeave={(e) => e.currentTarget.style.transform = 'none'}>
-                        <div className="stat-icon orange"><span>⏳</span></div><div className="stat-info"><h3>{data.overview.unplacedStudents}</h3><p>Unplaced</p></div>
-                    </div>
-                    <div className="stat-card" onClick={handleViewActiveJobs} style={{ cursor: 'pointer', transition: 'transform 0.2s' }} onMouseEnter={(e) => e.currentTarget.style.transform = 'translateY(-4px)'} onMouseLeave={(e) => e.currentTarget.style.transform = 'none'}>
-                        <div className="stat-icon cyan"><span>💼</span></div><div className="stat-info"><h3>{data.overview.approvedJobs}</h3><p>Active Jobs</p></div>
-                    </div>
-                    <div className="stat-card" onClick={handleViewApplications} style={{ cursor: 'pointer', transition: 'transform 0.2s' }} onMouseEnter={(e) => e.currentTarget.style.transform = 'translateY(-4px)'} onMouseLeave={(e) => e.currentTarget.style.transform = 'none'}>
-                        <div className="stat-icon red"><span>📋</span></div><div className="stat-info"><h3>{data.overview.totalApplications}</h3><p>Applications</p></div>
-                    </div>
+                    {totals.map(([open, value, label]) => (
+                        <button key={label} type="button" className="stat-card" onClick={open}>
+                            <div className="stat-info"><h3><CountUp value={value || 0} /></h3><p>{label}</p></div>
+                        </button>
+                    ))}
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(var(--chart-min, 300px), 1fr))', gap: '1.5rem', marginTop: '2rem' }}>
-                    {/* Placement Ratio Circular Chart */}
-                    <div className="card" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '350px' }}>
-                        <h3 className="card-title" style={{ alignSelf: 'flex-start', marginBottom: '2rem' }}>Overall Placement Ratio</h3>
-                        <div style={{ position: 'relative', width: '220px', height: '220px' }}>
-                            <div style={{
-                                width: '100%', height: '100%', borderRadius: '50%',
-                                background: `conic-gradient(var(--success) ${(data.overview.placedStudents / Math.max(data.overview.totalStudents, 1)) * 360}deg, var(--bg-body) 0deg)`,
-                                border: '4px solid var(--border)',
-                                boxShadow: '0 0 20px var(--success-glow)'
-                            }}></div>
-                            <div style={{
-                                position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)',
-                                width: '160px', height: '160px', borderRadius: '50%', background: 'var(--bg-card)',
-                                display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-                                border: '1px solid var(--border)'
-                            }}>
-                                <span style={{ fontSize: '2.5rem', fontWeight: 800, color: 'var(--success)' }}>
-                                    {Math.round((data.overview.placedStudents / Math.max(data.overview.totalStudents, 1)) * 100)}%
-                                </span>
-                                <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Placed</span>
-                            </div>
-                        </div>
-                        <div style={{ marginTop: '2rem', display: 'flex', gap: '2rem' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                <div style={{ width: '12px', height: '12px', background: 'var(--success)', borderRadius: '2px' }}></div>
-                                <span style={{ fontSize: '0.9rem' }}>Placed ({data.overview.placedStudents})</span>
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                <div style={{ width: '12px', height: '12px', background: 'var(--bg-body)', borderRadius: '2px', border: '1px solid var(--border)' }}></div>
-                                <span style={{ fontSize: '0.9rem' }}>Unplaced ({data.overview.unplacedStudents})</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Branch-wise Bar Chart */}
-                    <div className="card" style={{ minHeight: '350px' }}>
-                        <h3 className="card-title" style={{ marginBottom: '1.5rem' }}>Branch wise Distribution</h3>
-                        <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-around', height: '240px', paddingTop: '2rem' }}>
-                            {data.branchStats.map((b, i) => (
-                                <div key={i} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '50px' }}>
-                                    <div style={{ marginBottom: '0.5rem', fontSize: '0.8rem', fontWeight: 600 }}>{b.total}</div>
-                                    <div style={{
-                                        height: `${(b.total / maxBranch) * 160}px`,
-                                        width: '30px',
-                                        background: 'linear-gradient(180deg, var(--primary), var(--secondary))',
-                                        borderRadius: '6px 6px 0 0',
-                                        position: 'relative'
-                                    }}>
-                                        <div style={{
-                                            position: 'absolute', bottom: 0, width: '100%',
-                                            height: `${(b.placed / Math.max(b.total, 1)) * 100}%`,
-                                            background: 'var(--success)',
-                                            borderRadius: '2px 2px 0 0',
-                                            opacity: 0.8
-                                        }} title={`Placed: ${b.placed}`}></div>
-                                    </div>
-                                    <div style={{
-                                        marginTop: '0.75rem', fontSize: '0.7rem', color: 'var(--text-muted)',
-                                        textAlign: 'center', writingMode: 'vertical-rl', height: '60px', transform: 'rotate(180deg)'
-                                    }}>{b._id || 'Unknown'}</div>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
+                <div className="report-grid">
+                    <section>
+                        <h2>Placed by department</h2>
+                        <div className="legend"><span>Placed</span><span className="back">All students</span></div>
+                        {branches.length === 0 && <p className="muted">No students yet.</p>}
+                        {branches.map((b, i) => (
+                            <BarRow key={b._id || i} label={b._id || 'Department not given'} value={`${b.placed} of ${b.total}`} back={(b.total / maxBranch) * 100} width={(b.placed / maxBranch) * 100} delay={i * 0.05} />
+                        ))}
+                    </section>
+                    <section>
+                        <h2>Applications by stage</h2>
+                        {stages.length === 0 && <p className="muted">No applications yet.</p>}
+                        {stages.map((s, i) => (
+                            <BarRow key={s._id || i} label={s._id ? s._id.charAt(0).toUpperCase() + s._id.slice(1) : 'Unknown'} value={s.count} width={(s.count / maxStage) * 100} delay={i * 0.05} />
+                        ))}
+                    </section>
+                    <section>
+                        <h2>Companies hiring most</h2>
+                        {companies.length === 0 && <p className="muted">No one has been hired yet.</p>}
+                        {companies.map((c, i) => (
+                            <BarRow key={c._id || i} label={c._id || 'Company not given'} value={`${c.count} hired`} width={(c.count / maxCompany) * 100} delay={i * 0.05} />
+                        ))}
+                    </section>
                 </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1.5rem', marginTop: '1.5rem' }}>
-                    {/* Top Companies */}
-                    <div className="card">
-                        <h3 className="card-title" style={{ marginBottom: '1.5rem' }}>Top Recruiting Companies</h3>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-                            {data.companyStats.slice(0, 5).map((c, i) => (
-                                <div key={i}>
-                                    <div className="flex justify-between items-center mb-1">
-                                        <span style={{ fontSize: '0.95rem', fontWeight: 500 }}>{c._id || 'Standard Hire'}</span>
-                                        <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>{c.count} Hires</span>
-                                    </div>
-                                    <div style={{ height: '8px', background: 'var(--bg-body)', borderRadius: '10px', overflow: 'hidden' }}>
-                                        <div style={{ height: '100%', width: `${(c.count / maxCompany) * 100}%`, background: 'var(--primary)', borderRadius: '10px' }}></div>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-
-                    {/* Application Funnel */}
-                    <div className="card">
-                        <h3 className="card-title" style={{ marginBottom: '1.5rem' }}>Application Funnel</h3>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                            {data.applicationStats.map((s, i) => (
-                                <div key={i} style={{
-                                    padding: '1rem', background: 'var(--bg-body)', borderRadius: '10px',
-                                    border: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center'
-                                }}>
-                                    <div>
-                                        <div style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', marginBottom: '0.25rem' }}>{s._id}</div>
-                                        <div style={{ fontSize: '1.25rem', fontWeight: 700 }}>{s.count}</div>
-                                    </div>
-                                    <div style={{ fontSize: '2rem', opacity: 0.1 }}>📄</div>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                </div>
-
-                {/* Data View Modal - Rendered via Portal for full screen centering */}
             </div>
 
-            {/* Modal Portal - Renders outside the Layout hierarchy */}
-            {selectedView && createPortal(
-                <div style={{
-                    position: 'fixed',
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    zIndex: 1000
-                }}>
-                    <div className="card" style={{ width: '95%', maxWidth: '1000px', maxHeight: '90vh', overflowY: 'auto' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-                            <h3>{viewTitle}</h3>
-                            <button onClick={() => setSelectedView(null)} style={{ fontSize: '1.5rem', background: 'none', border: 'none', cursor: 'pointer' }}>✕</button>
+            {view && (
+                <Modal wide title={viewTitle} subtitle={viewLoading ? 'Loading' : `${viewData.length} in total`} onClose={() => setSelectedView(null)}>
+                    {viewLoading ? (
+                        <div className="stack">{[0, 1, 2, 3].map((n) => <div key={n} className="skeleton" style={{ height: 44 }} />)}</div>
+                    ) : viewData.length === 0 ? <p className="muted">Nothing to show yet.</p> : (
+                        <div className="table-container">
+                            <table className="responsive-table">
+                                <thead><tr>{view.head.map((h) => <th key={h}>{h}</th>)}</tr></thead>
+                                <tbody>
+                                    {viewData.map((item, idx) => (
+                                        <tr key={item._id || idx}>
+                                            {view.row(item).map((cell, c) => <td key={view.head[c]} data-label={view.head[c]}>{cell || <span className="muted">Not given</span>}</td>)}
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
                         </div>
-
-                        {viewLoading ? (
-                            <div style={{ textAlign: 'center', padding: '2rem' }}>
-                                <div className="spinner"></div>
-                                <p>Loading data...</p>
-                            </div>
-                        ) : (
-                            <>
-                                {/* Students View */}
-                                {selectedView === 'students' && (
-                                    <div style={{ overflowX: 'auto' }}>
-                                        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                                            <thead>
-                                                <tr style={{ borderBottom: '2px solid var(--border)' }}>
-                                                    <th style={{ padding: '1rem', textAlign: 'left' }}>Name</th>
-                                                    <th style={{ padding: '1rem', textAlign: 'left' }}>Email</th>
-                                                    <th style={{ padding: '1rem', textAlign: 'left' }}>Department</th>
-                                                    <th style={{ padding: '1rem', textAlign: 'left' }}>CGPA</th>
-                                                    <th style={{ padding: '1rem', textAlign: 'left' }}>Status</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {viewData.length === 0 ? (
-                                                    <tr>
-                                                        <td colSpan="5" style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>No students found</td>
-                                                    </tr>
-                                                ) : (
-                                                    viewData.map((student, idx) => (
-                                                        <tr key={idx} style={{ borderBottom: '1px solid var(--border)' }}>
-                                                            <td style={{ padding: '1rem' }}><strong>{student.name}</strong></td>
-                                                            <td style={{ padding: '1rem' }}>{student.email}</td>
-                                                            <td style={{ padding: '1rem' }}>{student.studentProfile?.department || 'N/A'}</td>
-                                                            <td style={{ padding: '1rem' }}>{student.studentProfile?.cgpa || 'N/A'}</td>
-                                                            <td style={{ padding: '1rem' }}>
-                                                                <span style={{
-                                                                    padding: '0.25rem 0.75rem',
-                                                                    borderRadius: '8px',
-                                                                    fontSize: '0.85rem',
-                                                                    fontWeight: 600,
-                                                                    backgroundColor: student.studentProfile?.isPlaced ? '#10b98140' : '#ef444440',
-                                                                    color: student.studentProfile?.isPlaced ? '#10b981' : '#ef4444'
-                                                                }}>
-                                                                    {student.studentProfile?.isPlaced ? 'Placed' : 'Unplaced'}
-                                                                </span>
-                                                            </td>
-                                                        </tr>
-                                                    ))
-                                                )}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                )}
-
-                                {/* Jobs View */}
-                                {selectedView === 'jobs' && (
-                                    <div style={{ overflowX: 'auto' }}>
-                                        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                                            <thead>
-                                                <tr style={{ borderBottom: '2px solid var(--border)' }}>
-                                                    <th style={{ padding: '1rem', textAlign: 'left' }}>Job Title</th>
-                                                    <th style={{ padding: '1rem', textAlign: 'left' }}>Company</th>
-                                                    <th style={{ padding: '1rem', textAlign: 'left' }}>Posted By</th>
-                                                    <th style={{ padding: '1rem', textAlign: 'left' }}>Salary</th>
-                                                    <th style={{ padding: '1rem', textAlign: 'left' }}>Status</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {viewData.length === 0 ? (
-                                                    <tr>
-                                                        <td colSpan="5" style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>No jobs found</td>
-                                                    </tr>
-                                                ) : (
-                                                    viewData.map((job, idx) => (
-                                                        <tr key={idx} style={{ borderBottom: '1px solid var(--border)' }}>
-                                                            <td style={{ padding: '1rem' }}><strong>{job.title}</strong></td>
-                                                            <td style={{ padding: '1rem' }}>{job.company}</td>
-                                                            <td style={{ padding: '1rem' }}>{typeof job.postedBy === 'object' ? job.postedBy.name : 'N/A'}</td>
-                                                            <td style={{ padding: '1rem' }}>{job.salary ? `₹ ${job.salary}` : 'Negotiable'}</td>
-                                                            <td style={{ padding: '1rem' }}>
-                                                                <span style={{
-                                                                    padding: '0.25rem 0.75rem',
-                                                                    borderRadius: '8px',
-                                                                    fontSize: '0.85rem',
-                                                                    fontWeight: 600,
-                                                                    backgroundColor: job.status === 'approved' ? '#10b98140' : job.status === 'pending' ? '#f59e0b40' : '#ef444440',
-                                                                    color: job.status === 'approved' ? '#10b981' : job.status === 'pending' ? '#f59e0b' : '#ef4444'
-                                                                }}>
-                                                                    {job.status.charAt(0).toUpperCase() + job.status.slice(1)}
-                                                                </span>
-                                                            </td>
-                                                        </tr>
-                                                    ))
-                                                )}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                )}
-
-                                {/* Applications View */}
-                                {selectedView === 'applications' && (
-                                    <div style={{ overflowX: 'auto' }}>
-                                        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                                            <thead>
-                                                <tr style={{ borderBottom: '2px solid var(--border)' }}>
-                                                    <th style={{ padding: '1rem', textAlign: 'left' }}>Student</th>
-                                                    <th style={{ padding: '1rem', textAlign: 'left' }}>Job</th>
-                                                    <th style={{ padding: '1rem', textAlign: 'left' }}>Company</th>
-                                                    <th style={{ padding: '1rem', textAlign: 'left' }}>Applied Date</th>
-                                                    <th style={{ padding: '1rem', textAlign: 'left' }}>Status</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {viewData.length === 0 ? (
-                                                    <tr>
-                                                        <td colSpan="5" style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>No applications found</td>
-                                                    </tr>
-                                                ) : (
-                                                    viewData.map((app, idx) => (
-                                                        <tr key={idx} style={{ borderBottom: '1px solid var(--border)' }}>
-                                                            <td style={{ padding: '1rem' }}><strong>{app.student?.name || 'N/A'}</strong></td>
-                                                            <td style={{ padding: '1rem' }}>{app.job?.title || 'N/A'}</td>
-                                                            <td style={{ padding: '1rem' }}>{app.job?.company || 'N/A'}</td>
-                                                            <td style={{ padding: '1rem' }}>{new Date(app.appliedAt).toLocaleDateString()}</td>
-                                                            <td style={{ padding: '1rem' }}>
-                                                                <span style={{
-                                                                    padding: '0.25rem 0.75rem',
-                                                                    borderRadius: '8px',
-                                                                    fontSize: '0.85rem',
-                                                                    fontWeight: 600,
-                                                                    backgroundColor: app.status === 'selected' ? '#10b98140' : app.status === 'rejected' ? '#ef444440' : app.status === 'shortlisted' ? '#3b82f640' : '#f59e0b40',
-                                                                    color: app.status === 'selected' ? '#10b981' : app.status === 'rejected' ? '#ef4444' : app.status === 'shortlisted' ? '#3b82f6' : '#f59e0b'
-                                                                }}>
-                                                                    {app.status.charAt(0).toUpperCase() + app.status.slice(1)}
-                                                                </span>
-                                                            </td>
-                                                        </tr>
-                                                    ))
-                                                )}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                )}
-                            </>
-                        )}
-                    </div>
-                </div>,
-                document.body
+                    )}
+                </Modal>
             )}
 
-            {/* Export Modal */}
-            {showExportModal && createPortal(
-                <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999, backdropFilter: 'blur(5px)' }} onClick={() => setShowExportModal(false)}>
-                    <div className="card" style={{ maxWidth: '500px', width: '90%', maxHeight: '80vh', overflowY: 'auto', padding: '2rem' }} onClick={e => e.stopPropagation()}>
-                        <h2 style={{ marginTop: 0, marginBottom: '1.5rem' }}>📥 Export Dataset</h2>
-                        
-                        <div style={{ marginBottom: '1.5rem' }}>
-                            <label style={{ fontWeight: 600, marginBottom: '0.75rem', display: 'block', color: 'var(--primary)' }}>Select Data Types:</label>
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                                {Object.keys(selectedDataTypes).map(type => (
-                                    <label key={type} style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', cursor: 'pointer', padding: '0.75rem', borderRadius: '6px', background: 'var(--bg-dark)', transition: 'background 0.2s' }} onMouseEnter={e => e.currentTarget.style.background = 'var(--bg-light)'} onMouseLeave={e => e.currentTarget.style.background = 'var(--bg-dark)'}>
-                                        <input type="checkbox" checked={selectedDataTypes[type]} onChange={() => handleDataTypeToggle(type)} style={{ cursor: 'pointer', width: '18px', height: '18px', accentColor: 'var(--primary)' }} />
-                                        <span style={{ fontSize: '0.9rem', textTransform: 'capitalize' }}>{type.replace(/([A-Z])/g, ' $1').trim()}</span>
-                                    </label>
-                                ))}
-                            </div>
+            {showExportModal && (
+                <Modal
+                    title="Export raw data"
+                    subtitle="Downloads the full database records as one JSON file."
+                    onClose={() => setShowExportModal(false)}
+                    locked={exporting}
+                    actions={(
+                        <>
+                            <button type="button" className="btn" onClick={() => setShowExportModal(false)} disabled={exporting}>Cancel</button>
+                            <button type="button" className="btn btn-primary" onClick={handleRawExport} disabled={exporting || Object.values(selectedDataTypes).every(v => !v)}>{exporting ? 'Exporting...' : 'Download JSON'}</button>
+                        </>
+                    )}
+                >
+                    <fieldset disabled={exporting}>
+                        <legend>What to include</legend>
+                        <div className="choice-row">
+                            {Object.keys(selectedDataTypes).map((type) => (
+                                <button key={type} type="button" className="choice" aria-pressed={selectedDataTypes[type]} onClick={() => handleDataTypeToggle(type)}>
+                                    {selectedDataTypes[type] && <FiCheck aria-hidden="true" />} {type.charAt(0).toUpperCase() + type.slice(1)}
+                                </button>
+                            ))}
                         </div>
-
-                        <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '1.5rem', lineHeight: '1.6' }}>
-                            📊 <strong>JSON Format:</strong> Complete MongoDB documents as-is with all nested fields. Perfect for data analysis, archiving, or importing to other systems.
-                        </p>
-
-                        <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end' }}>
-                            <button className="btn btn-secondary" onClick={() => setShowExportModal(false)} disabled={exporting}>Cancel</button>
-                            <button className="btn btn-primary" onClick={handleRawExport} disabled={exporting || Object.values(selectedDataTypes).every(v => !v)}>
-                                {exporting ? '⏳ Exporting...' : '📥 Export'}
-                            </button>
-                        </div>
-                    </div>
-                </div>,
-                document.body
+                    </fieldset>
+                </Modal>
             )}
         </Layout>
     );

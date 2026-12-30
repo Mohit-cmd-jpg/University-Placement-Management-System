@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
 import Layout from '../../components/Layout';
+import CountUp from '../../components/motion/CountUp';
+import PhotoField from '../../components/shared/PhotoField';
 import { useAuth } from '../../context/AuthContext';
 import { studentAPI, FILE_BASE_URL } from '../../services/api';
 import toast from 'react-hot-toast';
@@ -88,30 +90,9 @@ const StudentProfile = () => {
         setForm({ ...form, projects: newProj });
     };
 
-    const handlePhotoChange = (e) => {
-        const file = e.target.files[0];
-        if (!file) return;
-
-        // Validate file type
-        if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-            toast.error('Only JPEG, PNG, and WebP images are supported');
-            return;
-        }
-
-        // Validate file size (5MB limit)
-        if (file.size > 5 * 1024 * 1024) {
-            toast.error('Image size must be less than 5MB');
-            return;
-        }
-
+    const handlePhotoSelect = (file, preview) => {
         setPhotoFile(file);
-
-        // Create preview
-        const reader = new FileReader();
-        reader.onloadend = () => {
-            setPhotoPreview(reader.result);
-        };
-        reader.readAsDataURL(file);
+        setPhotoPreview(preview);
     };
 
     const handleSubmit = async (e) => {
@@ -225,256 +206,165 @@ const StudentProfile = () => {
         }
     };
 
+    const profile = user?.studentProfile || {};
+    const analysis = profile.aiResumeAnalysis;
+    const field = (name, label, props = {}) => (
+        <div className="form-group">
+            <label htmlFor={`p-${name}`}>{label}</label>
+            <input id={`p-${name}`} name={name} value={form[name]} onChange={handleChange} {...props} />
+        </div>
+    );
+
     return (
-        <Layout title="My Profile">
-            <div className="fade-in">
-                <div className="card" style={{ maxWidth: '800px' }}>
-                    <h2 style={{ marginBottom: '1.5rem' }}>Profile Information</h2>
-
-                    {/* Quick Setup Section */}
-                    <div style={{ 
-                        marginBottom: '2rem', 
-                        padding: '1.25rem', 
-                        background: 'rgba(37, 99, 235, 0.05)', 
-                        borderRadius: '12px', 
-                        border: '1px solid rgba(37, 99, 235, 0.2)', 
-                        display: 'flex', 
-                        justifyContent: 'space-between', 
-                        alignItems: 'center',
-                        gap: '1rem',
-                        flexWrap: 'wrap'
-                    }}>
-                        <div style={{ flex: 1, minWidth: '200px' }}>
-                            <h4 style={{ margin: '0 0 0.25rem 0', color: 'var(--primary)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                <span>✨</span> Quick Setup with LinkedIn
-                            </h4>
-                            <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-                                Save time by importing your details from a LinkedIn Profile PDF.
-                            </p>
-                        </div>
-                        <button 
-                            type="button" 
-                            className="btn btn-secondary" 
-                            style={{ 
-                                display: 'flex', 
-                                alignItems: 'center', 
-                                gap: '0.5rem',
-                                whiteSpace: 'nowrap'
-                            }}
-                            onClick={() => document.getElementById('linkedin-upload').click()} 
-                            disabled={loading}
-                        >
-                            {loading ? 'Analyzing...' : 'Upload LinkedIn PDF'}
-                        </button>
-                        <input 
-                            id="linkedin-upload" 
-                            type="file" 
-                            accept=".pdf" 
-                            style={{ display: 'none' }} 
-                            onChange={handleLinkedInUpload} 
-                        />
+        <Layout title="My profile">
+            <div className="fade-in narrow">
+                <div className="notice notice-info">
+                    <div>
+                        <h3>Fill this in from LinkedIn</h3>
+                        <p>Save your LinkedIn profile as a PDF and upload it. Check the details before you save.</p>
                     </div>
+                    <button type="button" className="btn btn-sm" onClick={() => document.getElementById('linkedin-upload').click()} disabled={loading}>
+                        {loading ? 'Please wait...' : 'Upload LinkedIn PDF'}
+                    </button>
+                    <input id="linkedin-upload" type="file" accept=".pdf" hidden onChange={handleLinkedInUpload} />
+                </div>
 
-                    <form onSubmit={handleSubmit}>
-                        {/* Profile Photo Section */}
-                        <div style={{ marginBottom: '2rem', paddingBottom: '1.5rem', borderBottom: '1px solid var(--border)' }}>
-                            <h3 style={{ marginBottom: '1rem' }}>Profile Photo</h3>
-                            <div style={{ display: 'flex', gap: '2rem', alignItems: 'flex-start' }}>
-                                {/* Photo Display */}
-                                <div style={{ flex: '0 0 120px', textAlign: 'center' }}>
-                                    {photoPreview ? (
-                                        <img src={photoPreview} alt="Profile" style={{ width: '120px', height: '120px', borderRadius: '8px', objectFit: 'cover', border: '2px solid var(--primary)' }} />
-                                    ) : (
-                                        <div style={{ width: '120px', height: '120px', borderRadius: '8px', backgroundColor: 'rgba(37, 99, 235, 0.1)', border: '2px dashed var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
-                                            No photo
-                                        </div>
-                                    )}
-                                </div>
+                <form onSubmit={handleSubmit}>
+                    <PhotoField preview={photoPreview} file={photoFile} onSelect={handlePhotoSelect} />
 
-                                {/* Upload Input */}
-                                <div style={{ flex: 1 }}>
-                                    <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: '0.5rem' }}>
-                                        Upload a clear profile photo (JPEG, PNG, or WebP). Max 5MB. Optional.
-                                    </p>
-                                    <input
-                                        type="file"
-                                        accept="image/jpeg,image/png,image/webp"
-                                        onChange={handlePhotoChange}
-                                        style={{ width: '100%' }}
-                                    />
-                                    {photoFile && (
-                                        <p style={{ fontSize: '0.85rem', color: 'var(--success)', margin: '0.5rem 0 0 0' }}>
-                                            ✓ Selected: {photoFile.name} — will be uploaded on Save
-                                        </p>
-                                    )}
-                                </div>
+                    <div className="form-row">
+                        {field('name', 'Full name', { required: true, autoComplete: 'name' })}
+                        {field('rollNumber', 'Roll number', { required: true })}
+                    </div>
+                    <div className="form-row">
+                        <div className="form-group">
+                            <label htmlFor="p-gender">Gender</label>
+                            <select id="p-gender" name="gender" value={form.gender} onChange={handleChange} required>
+                                <option value="">Select</option><option>Male</option><option>Female</option><option>Other</option>
+                            </select>
+                        </div>
+                        <div className="form-group">
+                            <label htmlFor="p-phone">Mobile number</label>
+                            <div className="phone-row">
+                                <input name="phoneCountryCode" aria-label="Country code" value={form.phoneCountryCode} onChange={handleChange} placeholder="+91" required />
+                                <input id="p-phone" name="phone" value={form.phone} onChange={handleChange} inputMode="numeric" maxLength={10} placeholder="10 digits" required />
                             </div>
                         </div>
+                    </div>
+                    <div className="form-group">
+                        <label htmlFor="p-address">Address (optional)</label>
+                        <textarea id="p-address" name="address" value={form.address} onChange={handleChange} rows="2" />
+                    </div>
 
-                        <div className="form-row">
-                            <div className="form-group"><label>Full Name</label><input name="name" value={form.name} onChange={handleChange} required /></div>
-                            <div className="form-group"><label>Roll Number</label><input name="rollNumber" value={form.rollNumber} onChange={handleChange} required /></div>
-                        </div>
+                    <section className="form-section">
+                        <h2>Studies</h2>
                         <div className="form-row">
                             <div className="form-group">
-                                <label>Department</label>
-                                <select name="department" value={form.department} onChange={handleChange} required>
+                                <label htmlFor="p-department">Department</label>
+                                <select id="p-department" name="department" value={form.department} onChange={handleChange} required>
                                     <option value="">Select</option>
                                     <option>Computer Science</option><option>Information Technology</option>
                                     <option>Electronics</option><option>Electrical</option><option>Mechanical</option>
                                     <option>Civil</option><option>Mathematics</option>
                                 </select>
                             </div>
-                            <div className="form-group"><label>Batch</label><input name="batch" value={form.batch} onChange={handleChange} placeholder="e.g., 2025" required /></div>
+                            {field('batch', 'Batch', { required: true, placeholder: '2027' })}
                         </div>
+                        <div className="form-row form-row-3">
+                            {field('cgpa', 'CGPA', { type: 'number', step: '0.01', min: '0', max: '10', required: true })}
+                            {field('tenthPercentage', '10th %', { type: 'number', step: 'any', min: '0', max: '100', required: true })}
+                            {field('twelfthPercentage', '12th %', { type: 'number', step: 'any', min: '0', max: '100', required: true })}
+                        </div>
+                    </section>
+
+                    <section className="form-section">
+                        <h2>Skills and links</h2>
+                        {field('skills', 'Skills, separated by commas', { required: true, placeholder: 'JavaScript, React, Node.js' })}
                         <div className="form-row">
-                            <div className="form-group"><label>CGPA</label><input name="cgpa" type="number" step="0.01" min="0" max="10" value={form.cgpa} onChange={handleChange} required /></div>
-                            <div className="form-group">
-                                <label>Mobile Number</label>
-                                <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'stretch' }}>
-                                    <div style={{ flex: '0 0 76px' }}>
-                                        <input name="phoneCountryCode" value={form.phoneCountryCode} onChange={handleChange} placeholder="+91" required />
-                                    </div>
-                                    <div style={{ flex: 1 }}>
-                                        <input name="phone" value={form.phone} onChange={handleChange} inputMode="numeric" maxLength={10} placeholder="10-digit mobile" required />
-                                    </div>
+                            {field('linkedIn', 'LinkedIn', { required: true })}
+                            {field('github', 'GitHub', { required: true })}
+                        </div>
+                        {field('portfolio', 'Portfolio (optional)')}
+                    </section>
+
+                    <section className="form-section">
+                        <div className="section-head">
+                            <h2>Work experience</h2>
+                            <button type="button" className="btn-text" onClick={handleAddExperience}>Add experience</button>
+                        </div>
+                        {form.experience.length === 0 && <p className="muted mb-2">Nothing added yet. Internships count.</p>}
+                        {form.experience.map((exp, index) => (
+                            <div key={index} className="entry">
+                                <button type="button" className="btn-text" onClick={() => handleRemoveExperience(index)}>Remove</button>
+                                <div className="form-row">
+                                    <div className="form-group"><label htmlFor={`exp-t-${index}`}>Job title</label><input id={`exp-t-${index}`} value={exp.title} onChange={(e) => handleExperienceChange(index, 'title', e.target.value)} placeholder="Software intern" /></div>
+                                    <div className="form-group"><label htmlFor={`exp-c-${index}`}>Company</label><input id={`exp-c-${index}`} value={exp.company} onChange={(e) => handleExperienceChange(index, 'company', e.target.value)} /></div>
                                 </div>
+                                <div className="form-group"><label htmlFor={`exp-d-${index}`}>Duration</label><input id={`exp-d-${index}`} value={exp.duration} onChange={(e) => handleExperienceChange(index, 'duration', e.target.value)} placeholder="Jan 2026 to June 2026" /></div>
+                                <div className="form-group"><label htmlFor={`exp-x-${index}`}>What you did</label><textarea id={`exp-x-${index}`} value={exp.description} onChange={(e) => handleExperienceChange(index, 'description', e.target.value)} rows="2" /></div>
                             </div>
-                        </div>
-                        <div className="form-row">
-                            <div className="form-group"><label>10th %</label><input name="tenthPercentage" type="number" min="0" max="100" value={form.tenthPercentage} onChange={handleChange} required /></div>
-                            <div className="form-group"><label>12th %</label><input name="twelfthPercentage" type="number" min="0" max="100" value={form.twelfthPercentage} onChange={handleChange} required /></div>
-                        </div>
-                        <div className="form-group"><label>Gender</label>
-                            <select name="gender" value={form.gender} onChange={handleChange} required>
-                                <option value="">Select</option><option>Male</option><option>Female</option><option>Other</option>
-                            </select>
-                        </div>
-                        <div className="form-group"><label>Skills (comma separated)</label><input name="skills" value={form.skills} onChange={handleChange} placeholder="JavaScript, React, Node.js" required /></div>
-                        <div className="form-row">
-                            <div className="form-group"><label>LinkedIn</label><input name="linkedIn" value={form.linkedIn} onChange={handleChange} required /></div>
-                            <div className="form-group"><label>GitHub</label><input name="github" value={form.github} onChange={handleChange} required /></div>
-                        </div>
-                        <div className="form-group"><label>Portfolio (optional)</label><input name="portfolio" value={form.portfolio} onChange={handleChange} /></div>
-                        <div className="form-group"><label>Address (optional)</label><textarea name="address" value={form.address} onChange={handleChange} rows="2" /></div>
+                        ))}
+                    </section>
 
-                        {/* Experience Section */}
-                        <div style={{ marginTop: '2rem', paddingTop: '1.5rem', borderTop: '1px solid var(--border)' }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                                <h3 style={{ margin: 0 }}>Work Experience</h3>
-                                <button type="button" className="btn btn-secondary btn-sm" onClick={handleAddExperience}>+ Add Experience</button>
-                            </div>
-                            {form.experience.length === 0 && <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', textAlign: 'center', padding: '1rem' }}>No experience added yet.</p>}
-                            {form.experience.map((exp, index) => (
-                                <div key={index} style={{ marginBottom: '1.5rem', padding: '1.25rem', background: 'rgba(0,0,0,0.02)', borderRadius: '12px', position: 'relative', border: '1px solid var(--border)' }}>
-                                    <button type="button" style={{ position: 'absolute', top: '0.75rem', right: '0.75rem', color: 'var(--error)', background: 'none', border: 'none', cursor: 'pointer', fontSize: '1.2rem' }} onClick={() => handleRemoveExperience(index)}>✕</button>
-                                    <div className="form-row">
-                                        <div className="form-group"><label>Job Title</label><input value={exp.title} onChange={(e) => handleExperienceChange(index, 'title', e.target.value)} placeholder="e.g. Software Intern" /></div>
-                                        <div className="form-group"><label>Company</label><input value={exp.company} onChange={(e) => handleExperienceChange(index, 'company', e.target.value)} placeholder="e.g. Google" /></div>
-                                    </div>
-                                    <div className="form-group"><label>Duration</label><input value={exp.duration} onChange={(e) => handleExperienceChange(index, 'duration', e.target.value)} placeholder="e.g. Jan 2023 - June 2023" /></div>
-                                    <div className="form-group"><label>Description</label><textarea value={exp.description} onChange={(e) => handleExperienceChange(index, 'description', e.target.value)} rows="2" placeholder="Describe your responsibilities..." /></div>
+                    <section className="form-section">
+                        <div className="section-head">
+                            <h2>Projects</h2>
+                            <button type="button" className="btn-text" onClick={handleAddProject}>Add project</button>
+                        </div>
+                        {form.projects.length === 0 && <p className="muted mb-2">Nothing added yet.</p>}
+                        {form.projects.map((proj, index) => (
+                            <div key={index} className="entry">
+                                <button type="button" className="btn-text" onClick={() => handleRemoveProject(index)}>Remove</button>
+                                <div className="form-row">
+                                    <div className="form-group"><label htmlFor={`pr-t-${index}`}>Title</label><input id={`pr-t-${index}`} value={proj.title} onChange={(e) => handleProjectChange(index, 'title', e.target.value)} /></div>
+                                    <div className="form-group"><label htmlFor={`pr-l-${index}`}>Link (optional)</label><input id={`pr-l-${index}`} value={proj.link} onChange={(e) => handleProjectChange(index, 'link', e.target.value)} placeholder="https://github.com/" /></div>
                                 </div>
-                            ))}
-                        </div>
-
-                        {/* Projects Section */}
-                        <div style={{ marginTop: '2rem', paddingTop: '1.5rem', borderTop: '1px solid var(--border)' }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                                <h3 style={{ margin: 0 }}>Projects</h3>
-                                <button type="button" className="btn btn-secondary btn-sm" onClick={handleAddProject}>+ Add Project</button>
+                                <div className="form-group"><label htmlFor={`pr-x-${index}`}>Description</label><textarea id={`pr-x-${index}`} value={proj.description} onChange={(e) => handleProjectChange(index, 'description', e.target.value)} rows="2" /></div>
                             </div>
-                            {form.projects.length === 0 && <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', textAlign: 'center', padding: '1rem' }}>No projects added yet.</p>}
-                            {form.projects.map((proj, index) => (
-                                <div key={index} style={{ marginBottom: '1.5rem', padding: '1.25rem', background: 'rgba(0,0,0,0.02)', borderRadius: '12px', position: 'relative', border: '1px solid var(--border)' }}>
-                                    <button type="button" style={{ position: 'absolute', top: '0.75rem', right: '0.75rem', color: 'var(--error)', background: 'none', border: 'none', cursor: 'pointer', fontSize: '1.2rem' }} onClick={() => handleRemoveProject(index)}>✕</button>
-                                    <div className="form-group"><label>Project Title</label><input value={proj.title} onChange={(e) => handleProjectChange(index, 'title', e.target.value)} placeholder="e.g. E-commerce App" /></div>
-                                    <div className="form-group"><label>Link (optional)</label><input value={proj.link} onChange={(e) => handleProjectChange(index, 'link', e.target.value)} placeholder="e.g. https://github.com/..." /></div>
-                                    <div className="form-group"><label>Description</label><textarea value={proj.description} onChange={(e) => handleProjectChange(index, 'description', e.target.value)} rows="2" placeholder="Describe your project..." /></div>
-                                </div>
-                            ))}
+                        ))}
+                        <div className="form-group mt-2">
+                            <label htmlFor="p-certificates">Certificates, separated by commas</label>
+                            <textarea id="p-certificates" name="certificates" value={form.certificates} onChange={handleChange} rows="2" />
                         </div>
+                    </section>
 
-                        {/* Certificates Section */}
-                        <div style={{ marginTop: '2rem', paddingTop: '1.5rem', borderTop: '1px solid var(--border)' }}>
-                            <h3 style={{ marginBottom: '1rem' }}>Certificates</h3>
-                            <div className="form-group">
-                                <label>Certificates (comma separated)</label>
-                                <textarea name="certificates" value={form.certificates} onChange={handleChange} rows="2" placeholder="AWS Certified, Google Cloud Professional..." />
+                    <section className="form-section">
+                        <h2>Resume</h2>
+                        <div className="form-group">
+                            <label htmlFor="p-resume">{profile.resumeUrl ? 'Replace your resume (PDF)' : 'Upload your resume (PDF)'}</label>
+                            <input id="p-resume" type="file" accept=".pdf" onChange={(e) => setResumeFile(e.target.files[0])} required={!profile.resumeUrl} />
+                            <p className="form-hint">
+                                {resumeFile ? `${resumeFile.name} will be uploaded and scored when you save.` : profile.resumeUrl && (
+                                    <a href={`${FILE_BASE_URL}${profile.resumeUrl}`} target="_blank" rel="noreferrer">Open the current resume</a>
+                                )}
+                            </p>
+                        </div>
+                        {analysis?.resumeScore > 0 && (
+                            <div className="ats mb-3">
+                                <div>
+                                    <div className="big-score"><CountUp value={analysis.resumeScore} /><small> of 100</small></div>
+                                    <p className="muted mt-1">Current resume score</p>
+                                </div>
+                                {[['Strengths', analysis.strengths], ['Gaps', analysis.weaknesses], ['What to change', analysis.suggestions || analysis.improvements]].map(([title, items]) => items?.length > 0 && (
+                                    <section key={title}>
+                                        <h4>{title}</h4>
+                                        <ul>{items.map((item, i) => <li key={i}>{item}</li>)}</ul>
+                                    </section>
+                                ))}
+                                {analysis.missingSkills?.length > 0 && (
+                                    <section>
+                                        <h4>Missing skills</h4>
+                                        <div className="tags">{analysis.missingSkills.map((k, i) => <span key={i} className="badge badge-warning">{k}</span>)}</div>
+                                    </section>
+                                )}
                             </div>
-                        </div>
+                        )}
+                    </section>
 
-                        {/* Resume Section integrated into the form layout */}
-                        <div style={{ marginTop: '2rem', paddingTop: '1.5rem', borderTop: '1px solid var(--border)', marginBottom: '2rem' }}>
-                            <h3 style={{ marginBottom: '1rem' }}>Resume</h3>
-
-                            {user?.studentProfile?.resumeUrl && (
-                                <div className="mb-2 flex flex-col-mobile items-start gap-2">
-                                    <p style={{ fontSize: '0.9rem', color: 'var(--success)', margin: 0 }}>Resume uploaded successfully.</p>
-                                    <a
-                                        href={`${FILE_BASE_URL}${user.studentProfile.resumeUrl}`}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        className="btn btn-secondary btn-sm w-full-mobile flex justify-center"
-                                    >
-                                        View Current Resume
-                                    </a>
-                                </div>
-                            )}
-
-                            <div className="flex flex-col-mobile gap-2 items-start">
-                                <input type="file" accept=".pdf" className="w-full-mobile" onChange={(e) => setResumeFile(e.target.files[0])} required={!user?.studentProfile?.resumeUrl} />
-                                {resumeFile && <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', margin: 0 }}>Selected: {resumeFile.name} — will be uploaded on Save</p>}
-                            </div>
-
-                            {user?.studentProfile?.aiResumeAnalysis?.resumeScore > 0 && (
-                                <div style={{ marginTop: '2rem', background: 'var(--bg-card)', padding: '1.5rem', borderRadius: '8px', border: '1px solid var(--border)' }}>
-                                    <h4 style={{ marginBottom: '1rem', color: 'var(--primary)' }}>Full AI Resume Analysis</h4>
-
-                                    <div className="grid-cols-1-mobile" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1.5rem', marginBottom: '1.5rem' }}>
-                                        <div>
-                                            <h5 style={{ color: 'var(--success)', marginBottom: '0.5rem' }}>Strengths</h5>
-                                            <ul style={{ fontSize: '0.9rem', paddingLeft: '1.2rem', color: 'var(--text-secondary)' }}>
-                                                {(user.studentProfile.aiResumeAnalysis.strengths || []).map((s, i) => <li key={i}>{s}</li>)}
-                                            </ul>
-                                        </div>
-                                        <div>
-                                            <h5 style={{ color: 'var(--error)', marginBottom: '0.5rem' }}>Areas for Improvement</h5>
-                                            <ul style={{ fontSize: '0.9rem', paddingLeft: '1.2rem', color: 'var(--text-secondary)' }}>
-                                                {(user.studentProfile.aiResumeAnalysis.weaknesses || []).map((w, i) => <li key={i}>{w}</li>)}
-                                            </ul>
-                                        </div>
-                                    </div>
-
-                                    {(user.studentProfile.aiResumeAnalysis.suggestions || user.studentProfile.aiResumeAnalysis.improvements || []).length > 0 && (
-                                        <div style={{ marginBottom: '1.5rem' }}>
-                                            <h5 style={{ color: 'var(--warning)', marginBottom: '0.5rem' }}>Recommended Actions</h5>
-                                            <ul style={{ fontSize: '0.9rem', paddingLeft: '1.2rem', color: 'var(--text-secondary)' }}>
-                                                {(user.studentProfile.aiResumeAnalysis.suggestions || user.studentProfile.aiResumeAnalysis.improvements).map((s, i) => <li key={i}>{s}</li>)}
-                                            </ul>
-                                        </div>
-                                    )}
-
-                                    {(user.studentProfile.aiResumeAnalysis.missingSkills || []).length > 0 && (
-                                        <div>
-                                            <h5 style={{ color: 'var(--secondary)', marginBottom: '0.5rem', fontSize: '14px' }}>Missing Skills / Keywords</h5>
-                                            <div className="flex flex-wrap gap-1">
-                                                {user.studentProfile.aiResumeAnalysis.missingSkills.map((k, i) => (
-                                                    <span key={i} className="skill-tag" style={{ background: 'var(--primary-glow)', color: 'var(--primary)', fontSize: '0.8rem' }}>{k}</span>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Save Profile Button moved at the absolute bottom */}
-                        <button type="submit" className="btn btn-primary btn-lg" style={{ width: '100%' }} disabled={loading}>
-                            {loading ? 'Saving...' : 'Save Profile'}
-                        </button>
-                    </form>
-                </div>
+                    <div className="save-bar">
+                        <button type="submit" className="btn btn-primary btn-lg" disabled={loading}>{loading ? 'Saving...' : 'Save profile'}</button>
+                    </div>
+                </form>
             </div>
         </Layout>
     );

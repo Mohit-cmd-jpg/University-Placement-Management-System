@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import Layout from '../../components/Layout';
+import PhotoField from '../../components/shared/PhotoField';
 import { useAuth } from '../../context/AuthContext';
 import { recruiterAPI } from '../../services/api';
 import toast from 'react-hot-toast';
@@ -34,30 +35,9 @@ const RecruiterProfile = () => {
         setForm((prev) => ({ ...prev, [name]: value }));
     };
 
-    const handlePhotoChange = (e) => {
-        const file = e.target.files[0];
-        if (!file) return;
-
-        // Validate file type
-        if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-            toast.error('Only JPEG, PNG, and WebP images are supported');
-            return;
-        }
-
-        // Validate file size (5MB limit)
-        if (file.size > 5 * 1024 * 1024) {
-            toast.error('Image size must be less than 5MB');
-            return;
-        }
-
+    const handlePhotoSelect = (file, preview) => {
         setPhotoFile(file);
-
-        // Create preview
-        const reader = new FileReader();
-        reader.onloadend = () => {
-            setPhotoPreview(reader.result);
-        };
-        reader.readAsDataURL(file);
+        setPhotoPreview(preview);
     };
 
     const handleSubmit = async (e) => {
@@ -103,73 +83,43 @@ const RecruiterProfile = () => {
         finally { setLoading(false); }
     };
 
+    const field = (name, label, props = {}) => (
+        <div className="form-group">
+            <label htmlFor={`r-${name}`}>{label}</label>
+            <input id={`r-${name}`} name={name} value={form[name]} onChange={handleChange} required {...props} />
+        </div>
+    );
+
     return (
-        <Layout title="Recruiter Profile">
-            <div className="fade-in">
-                <div className="card" style={{ maxWidth: '700px' }}>
-                    <h2 style={{ marginBottom: '1.5rem' }}>Company Profile</h2>
-                    <form onSubmit={handleSubmit}>
-                        {/* Profile Photo Section */}
-                        <div style={{ marginBottom: '2rem', paddingBottom: '1.5rem', borderBottom: '1px solid var(--border)' }}>
-                            <h3 style={{ marginBottom: '1rem' }}>Profile Photo</h3>
-                            <div style={{ display: 'flex', gap: '2rem', alignItems: 'flex-start' }}>
-                                {/* Photo Display */}
-                                <div style={{ flex: '0 0 120px', textAlign: 'center' }}>
-                                    {photoPreview ? (
-                                        <img src={photoPreview} alt="Profile" style={{ width: '120px', height: '120px', borderRadius: '8px', objectFit: 'cover', border: '2px solid var(--primary)' }} />
-                                    ) : (
-                                        <div style={{ width: '120px', height: '120px', borderRadius: '8px', backgroundColor: 'rgba(37, 99, 235, 0.1)', border: '2px dashed var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
-                                            No photo
-                                        </div>
-                                    )}
-                                </div>
-
-                                {/* Upload Input */}
-                                <div style={{ flex: 1 }}>
-                                    <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: '0.5rem' }}>
-                                        Upload a clear profile photo (JPEG, PNG, or WebP). Max 5MB. Optional.
-                                    </p>
-                                    <input
-                                        type="file"
-                                        accept="image/jpeg,image/png,image/webp"
-                                        onChange={handlePhotoChange}
-                                        style={{ width: '100%' }}
-                                    />
-                                    {photoFile && (
-                                        <p style={{ fontSize: '0.85rem', color: 'var(--success)', margin: '0.5rem 0 0 0' }}>
-                                            ✓ Selected: {photoFile.name} — will be uploaded on Save
-                                        </p>
-                                    )}
-                                </div>
-                            </div>
+        <Layout title="Profile">
+            <div className="fade-in narrow">
+                <form onSubmit={handleSubmit}>
+                    <PhotoField preview={photoPreview} file={photoFile} onSelect={handlePhotoSelect} />
+                    <div className="form-row">
+                        {field('name', 'Your name', { autoComplete: 'name' })}
+                        {field('designation', 'Designation')}
+                    </div>
+                    <div className="form-group">
+                        <label htmlFor="r-phone">Mobile number</label>
+                        <div className="phone-row">
+                            <input name="phoneCountryCode" aria-label="Country code" value={form.phoneCountryCode} onChange={handleChange} placeholder="+91" required />
+                            <input id="r-phone" name="phone" value={form.phone} onChange={handleChange} inputMode="numeric" maxLength={10} placeholder="10 digits" required />
                         </div>
-
+                    </div>
+                    <section className="form-section">
+                        <h2>Company</h2>
                         <div className="form-row">
-                            <div className="form-group"><label>Your Name</label><input name="name" value={form.name} onChange={handleChange} required /></div>
-                            <div className="form-group"><label>Designation</label><input name="designation" value={form.designation} onChange={handleChange} required /></div>
+                            {field('company', 'Company name', { autoComplete: 'organization' })}
+                            {field('industry', 'Industry')}
                         </div>
-                        <div className="form-row">
-                            <div className="form-group"><label>Company Name</label><input name="company" value={form.company} onChange={handleChange} required /></div>
-                            <div className="form-group"><label>Industry</label><input name="industry" value={form.industry} onChange={handleChange} required /></div>
+                        {field('companyWebsite', 'Website')}
+                        <div className="form-group">
+                            <label htmlFor="r-about">What the company does</label>
+                            <textarea id="r-about" name="companyDescription" value={form.companyDescription} onChange={handleChange} rows="4" required />
                         </div>
-                        <div className="form-row">
-                            <div className="form-group">
-                                <label>Mobile Number</label>
-                                <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'stretch' }}>
-                                    <div style={{ flex: '0 0 76px' }}>
-                                        <input name="phoneCountryCode" value={form.phoneCountryCode} onChange={handleChange} placeholder="+91" required />
-                                    </div>
-                                    <div style={{ flex: 1 }}>
-                                        <input name="phone" value={form.phone} onChange={handleChange} inputMode="numeric" maxLength={10} placeholder="10-digit mobile" required />
-                                    </div>
-                                </div>
-                            </div>
-                            <div className="form-group"><label>Website</label><input name="companyWebsite" value={form.companyWebsite} onChange={handleChange} required /></div>
-                        </div>
-                        <div className="form-group"><label>Company Description</label><textarea name="companyDescription" value={form.companyDescription} onChange={handleChange} rows="3" required /></div>
-                        <button type="submit" className="btn btn-primary" disabled={loading}>{loading ? 'Saving...' : 'Save Profile'}</button>
-                    </form>
-                </div>
+                    </section>
+                    <button type="submit" className="btn btn-primary btn-lg" disabled={loading}>{loading ? 'Saving...' : 'Save profile'}</button>
+                </form>
             </div>
         </Layout>
     );

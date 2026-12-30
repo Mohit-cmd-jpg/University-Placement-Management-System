@@ -1,297 +1,194 @@
-import { useState, useRef, useEffect } from 'react';
-import { useAuth } from '../context/AuthContext';
-import { FiSend, FiUser, FiCpu, FiArrowLeft } from 'react-icons/fi';
-import { useNavigate } from 'react-router-dom';
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { FiArrowUp } from 'react-icons/fi';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+// eslint-disable-next-line no-unused-vars
+import { AnimatePresence, motion } from 'framer-motion';
+import { useAuth } from '../context/AuthContext';
+import Layout from '../components/Layout';
+import VoiceWave from '../components/motion/VoiceWave';
+import useStreamedText from '../components/motion/useStreamedText';
 import api from '../services/api';
+import '../styles/chat.css';
+
+const SUGGESTIONS = {
+    student: [
+        'How can I raise my resume score?',
+        'Which skills am I missing for my target role?',
+        'How am I doing in mock tests?',
+    ],
+    admin: [
+        'How many students are placed so far?',
+        'Which skills do most students lack?',
+        'What is the average resume score?',
+    ],
+};
+
+const EASE = [0.22, 1, 0.36, 1];
+
+const markdownComponents = {
+    a: ({ href, title, children }) => <a href={href} title={title} target="_blank" rel="noopener noreferrer">{children}</a>,
+};
+
+const Reply = ({ content, isNew, onStep }) => {
+    const { visible, done } = useStreamedText(content, isNew, onStep);
+    return (
+        <div className={`markdown-body ${done ? '' : 'chat-writing'}`} aria-busy={!done}>
+            <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{visible}</ReactMarkdown>
+        </div>
+    );
+};
 
 const AIChat = () => {
     const { user } = useAuth();
-    const navigate = useNavigate();
+    const isAdmin = user?.role === 'admin';
+    const firstName = user?.name?.split(' ')[0] || '';
     const [messages, setMessages] = useState([
         {
             role: 'assistant',
-            content: `Hello ${user?.name?.split(' ')[0] || ''}! I am your AI Placement Assistant. Ask me anything about your analytics, resume, or how to improve your chances.`,
+            content: `Hello ${firstName}! I am your AI Placement Assistant. Ask me anything about your analytics, resume, or how to improve your chances.`,
         }
     ]);
     const [input, setInput] = useState('');
     const [isLoading, setIsLoading] = useState(false);
-    const messagesEndRef = useRef(null);
+    const scrollRef = useRef(null);
+    const inputRef = useRef(null);
+    const followRef = useRef(true);
 
-    const scrollToBottom = () => {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const scrollToBottom = useCallback((behavior = 'smooth') => {
+        const box = scrollRef.current;
+        if (box && followRef.current) box.scrollTo({ top: box.scrollHeight, behavior });
+    }, []);
+
+    // Stop following the reply when the reader scrolls up
+    const handleScroll = () => {
+        const box = scrollRef.current;
+        followRef.current = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
     };
 
-    useEffect(() => {
-        scrollToBottom();
-    }, [messages]);
+    useEffect(() => { scrollToBottom(); }, [messages, isLoading, scrollToBottom]);
 
     useEffect(() => {
-        if (user?.role === 'admin') {
+        if (isAdmin) {
             setMessages([
                 {
                     role: 'assistant',
-                    content: `Hello Admin ${user?.name?.split(' ')[0] || ''}. I'm your AI Director. Ask me for data-driven insights about university placements, student averages, and performance metrics.`,
+                    content: `Hello Admin ${firstName}. I'm your AI Director. Ask me for data-driven insights about university placements, student averages, and performance metrics.`,
                 }
             ]);
         }
-    }, [user?.role, user?.name]);
+    }, [isAdmin, firstName]);
 
-    const sendMessage = async (e) => {
-        e.preventDefault();
-        if (!input.trim() || isLoading) return;
+    const ask = async (text) => {
+        const userMessage = text.trim();
+        if (!userMessage || isLoading) return;
 
-        const userMessage = input.trim();
         setInput('');
-        
+        followRef.current = true;
+
         const newMessages = [...messages, { role: 'user', content: userMessage }];
         setMessages(newMessages);
         setIsLoading(true);
 
         try {
             // Include recent context
-            const chatHistory = newMessages.slice(-5);
-            
+            const chatHistory = newMessages.slice(-5).map(({ role, content }) => ({ role, content }));
+
             const response = await api.post('/insights/chat', {
                 message: userMessage,
                 chatHistory
             });
 
-            setMessages([...newMessages, { role: 'assistant', content: response.data.reply }]);
+            setMessages([...newMessages, { role: 'assistant', content: response.data.reply, isNew: true }]);
         } catch (error) {
             console.error('Chat Error:', error);
-            setMessages([...newMessages, { role: 'assistant', content: 'Sorry, I am having trouble connecting to my servers right now. Please try again later.' }]);
+            setMessages([...newMessages, { role: 'assistant', content: 'Sorry, I am having trouble connecting to my servers right now. Please try again later.', isNew: true }]);
         } finally {
             setIsLoading(false);
+            inputRef.current?.focus();
         }
     };
 
-    return (
-        <div style={styles.pageContainer}>
-            <div style={styles.topBar}>
-                <button onClick={() => navigate(-1)} style={styles.backButton}>
-                    <FiArrowLeft style={{ marginRight: '8px' }} /> Back to Dashboard
-                </button>
-            </div>
-            <div style={styles.container}>
-                <div style={styles.header}>
-                    <div style={styles.headerTitle}>
-                        <FiCpu style={styles.icon} />
-                        <h2>AI Insights Assistant {user?.role === 'admin' ? '(Admin Mode)' : ''}</h2>
-                    </div>
-                    <span style={styles.badge}>Powered by RAG & GenAI</span>
-                </div>
+    const handleSubmit = (e) => {
+        e.preventDefault();
+        ask(input);
+    };
 
-                <div style={styles.chatBox}>
-                    <div style={styles.chatBoxInner}>
+    const suggestions = SUGGESTIONS[isAdmin ? 'admin' : 'student'];
+    const showSuggestions = messages.length === 1 && !isLoading;
+
+    return (
+        <Layout title="AI assistant">
+            <div className="chat">
+                <div className="chat-scroll" ref={scrollRef} onScroll={handleScroll}>
+                    <div className="chat-thread" role="log" aria-label="Conversation">
                         {messages.map((msg, idx) => (
-                            <div
-                                key={idx}
-                                style={{
-                                    ...styles.messageWrapper,
-                                    justifyContent: msg.role === 'user' ? 'flex-end' : 'flex-start'
-                                }}
+                            <motion.div
+                                key={`${msg.role}-${idx}`}
+                                className={`chat-row ${msg.role}`}
+                                initial={{ opacity: 0, y: 14, scale: msg.role === 'user' ? 0.97 : 1 }}
+                                animate={{ opacity: 1, y: 0, scale: 1 }}
+                                transition={{ duration: 0.36, ease: EASE }}
                             >
-                                <div style={{
-                                    ...styles.messageBubble,
-                                    backgroundColor: msg.role === 'user' ? '#4F46E5' : '#F3F4F6',
-                                    color: msg.role === 'user' ? 'white' : '#1F2937',
-                                    borderBottomRightRadius: msg.role === 'user' ? '4px' : '16px',
-                                    borderBottomLeftRadius: msg.role === 'user' ? '16px' : '4px',
-                                }}>
-                                    <div style={styles.messageHeader}>
-                                        {msg.role === 'user' ? <FiUser /> : <FiCpu />}
-                                        <strong>{msg.role === 'user' ? 'You' : 'AI Agent'}</strong>
-                                    </div>
-                                    <div style={styles.messageContent} className={msg.role === 'assistant' ? 'markdown-body' : ''}>
-                                        {msg.role === 'user' ? (
-                                            msg.content.split('\n').map((line, i) => (
-                                                <span key={i}>
-                                                    {line}
-                                                    <br />
-                                                </span>
-                                            ))
-                                        ) : (
-                                            <ReactMarkdown 
-                                                remarkPlugins={[remarkGfm]}
-                                                components={{
-                                                    a: ({node, ...props}) => <a {...props} target="_blank" rel="noopener noreferrer" style={{color: '#2563EB', textDecoration: 'underline'}}/>,
-                                                    p: ({node, ...props}) => <p style={{marginBottom: '0.75rem'}} {...props} />,
-                                                }}
-                                            >
-                                                {msg.content}
-                                            </ReactMarkdown>
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
+                                {msg.role === 'user'
+                                    ? <p className="chat-bubble">{msg.content}</p>
+                                    : <Reply content={String(msg.content ?? '')} isNew={!!msg.isNew} onStep={() => scrollToBottom('auto')} />}
+                            </motion.div>
                         ))}
-                        
-                        {isLoading && (
-                            <div style={{...styles.messageWrapper, justifyContent: 'flex-start'}}>
-                                <div style={{...styles.messageBubble, backgroundColor: '#F3F4F6', color: '#6B7280'}}>
-                                    <i>Analyzing your data...</i>
-                                </div>
+
+                        <AnimatePresence>
+                            {isLoading && (
+                                <motion.div
+                                    className="chat-thinking"
+                                    role="status"
+                                    initial={{ opacity: 0, y: 10 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    exit={{ opacity: 0, transition: { duration: 0.12 } }}
+                                    transition={{ duration: 0.3, delay: 0.12, ease: EASE }}
+                                >
+                                    <VoiceWave size="sm" bars={14} mode="thinking" />
+                                    <span>{isAdmin ? 'Reading placement data' : 'Reading your profile and results'}</span>
+                                </motion.div>
+                            )}
+                        </AnimatePresence>
+
+                        {showSuggestions && (
+                            <div className="chat-suggestions">
+                                {suggestions.map((text, i) => (
+                                    <motion.button
+                                        key={text}
+                                        type="button"
+                                        onClick={() => ask(text)}
+                                        initial={{ opacity: 0, y: 10 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        transition={{ duration: 0.36, delay: 0.18 + i * 0.07, ease: EASE }}
+                                    >
+                                        {text}
+                                    </motion.button>
+                                ))}
                             </div>
                         )}
-                        <div ref={messagesEndRef} />
                     </div>
                 </div>
 
-                <form onSubmit={sendMessage} style={styles.inputArea}>
-                <input
-                    type="text"
-                    value={input}
-                    onChange={(e) => setInput(e.target.value)}
-                    placeholder="Ask about your analytics or mock test performance..."
-                    style={styles.input}
-                    disabled={isLoading}
-                />
-                <button type="submit" disabled={!input.trim() || isLoading} style={{...styles.sendButton, opacity: (!input.trim() || isLoading) ? 0.6 : 1}}>
-                    <FiSend style={{ fontSize: '1.2rem' }} />
-                </button>
-            </form>
+                <form onSubmit={handleSubmit} className="chat-form">
+                    <label htmlFor="chat-input" className="sr-only">Message</label>
+                    <input
+                        id="chat-input"
+                        ref={inputRef}
+                        type="text"
+                        value={input}
+                        onChange={(e) => setInput(e.target.value)}
+                        placeholder={isAdmin ? 'Ask about placements, students or jobs' : 'Ask about your resume, tests or applications'}
+                        autoComplete="off"
+                    />
+                    <button type="submit" disabled={!input.trim() || isLoading} aria-label="Send message">
+                        <FiArrowUp />
+                    </button>
+                </form>
             </div>
-        </div>
+        </Layout>
     );
-};
-
-const styles = {
-    pageContainer: {
-        padding: '24px',
-        maxWidth: '1200px',
-        margin: '0 auto',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '16px'
-    },
-    topBar: {
-        display: 'flex',
-        justifyContent: 'flex-start',
-    },
-    backButton: {
-        display: 'flex',
-        alignItems: 'center',
-        padding: '8px 16px',
-        backgroundColor: 'white',
-        border: '1px solid #E5E7EB',
-        borderRadius: '8px',
-        color: '#4B5563',
-        fontSize: '0.9rem',
-        fontWeight: '500',
-        cursor: 'pointer',
-        boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-        transition: 'all 0.2s ease',
-    },
-    container: {
-        display: 'flex',
-        flexDirection: 'column',
-        height: 'calc(100vh - 120px)',
-        backgroundColor: '#ffffff',
-        borderRadius: '12px',
-        boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)',
-        overflow: 'hidden',
-        width: '100%',
-    },
-    header: {
-        padding: '20px 24px',
-        borderBottom: '1px solid #E5E7EB',
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        backgroundColor: '#FAFAF9'
-    },
-    headerTitle: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: '12px',
-        color: '#111827'
-    },
-    icon: {
-        fontSize: '1.5rem',
-        color: '#4F46E5'
-    },
-    badge: {
-        backgroundColor: '#E0E7FF',
-        color: '#4338CA',
-        padding: '4px 12px',
-        borderRadius: '999px',
-        fontSize: '0.8rem',
-        fontWeight: '600'
-    },
-    chatBox: {
-        flex: 1,
-        padding: '24px',
-        overflowY: 'auto',
-        display: 'flex',
-        flexDirection: 'column',
-        backgroundColor: '#F9FAFB'
-    },
-    chatBoxInner: {
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '20px',
-        width: '100%',
-        maxWidth: '800px',
-        margin: '0 auto'
-    },
-    messageWrapper: {
-        display: 'flex',
-        width: '100%'
-    },
-    messageBubble: {
-        maxWidth: '80%',
-        padding: '16px',
-        borderRadius: '16px',
-        boxShadow: '0 1px 2px rgba(0,0,0,0.05)'
-    },
-    messageHeader: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: '8px',
-        marginBottom: '8px',
-        fontSize: '0.85rem',
-        opacity: 0.9
-    },
-    messageContent: {
-        lineHeight: 1.5,
-        fontSize: '0.95rem'
-    },
-    inputArea: {
-        display: 'flex',
-        padding: '20px',
-        borderTop: '1px solid #E5E7EB',
-        backgroundColor: 'white',
-        gap: '12px',
-        maxWidth: '800px',
-        width: '100%',
-        margin: '0 auto'
-    },
-    input: {
-        flex: 1,
-        padding: '14px 20px',
-        borderRadius: '999px',
-        border: '1px solid #D1D5DB',
-        outline: 'none',
-        fontSize: '1rem',
-        transition: 'all 0.2s',
-        boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.05)'
-    },
-    sendButton: {
-        backgroundColor: '#4F46E5',
-        color: 'white',
-        border: 'none',
-        borderRadius: '50%',
-        width: '52px',
-        height: '52px',
-        display: 'flex',
-        justifyContent: 'center',
-        alignItems: 'center',
-        cursor: 'pointer',
-        transition: '0.2s',
-        boxShadow: '0 4px 6px rgba(79, 70, 229, 0.3)'
-    }
 };
 
 export default AIChat;
